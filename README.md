@@ -82,6 +82,34 @@ Run the test suite with:
 python3 -m pytest
 ```
 
+## Simulate contest payouts
+
+After generating the long-form audit CSV, evaluate the lineups against an
+ownership-weighted legal field over the same player scenarios:
+
+```bash
+python3 -m fantasy_optimizer.simulation_cli \
+  --players examples/nfl_players.csv \
+  --lineups lineup-audit.csv \
+  --payouts examples/payouts.csv \
+  --sport nfl \
+  --entry-fee 5 \
+  --opponents 1000 \
+  --field-min-salary 47000 \
+  --stack-rate 0.75 \
+  --bring-back-rate 0.40 \
+  --metrics-output simulation-metrics.csv
+```
+
+When installed, the equivalent command is `fantasy-simulate`. The simulator:
+
+- samples legal field entries using projected ownership;
+- optionally models NFL QB stacks, bring-backs, and DST conflicts;
+- scores every entry in every `scenario_*` outcome;
+- splits occupied rank payouts correctly among ties and duplicate entries;
+- reports expected payout, profit, ROI, cash rate, finish rate, rank, and
+  downside/upside quantiles for each lineup and the portfolio.
+
 ## Player CSV
 
 Required columns:
@@ -119,6 +147,7 @@ default unspecified pairs and variances to zero.
 - Optional NFL QB stacks, bring-backs, and DST/opposing-offense exclusions.
 - Square, sparse, and scenario-estimated covariance.
 - Validated CSV input plus detailed audit and wide roster CSV outputs.
+- Payout-aware field simulation with tie and duplication handling.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit
