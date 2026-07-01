@@ -1,25 +1,36 @@
-# Data files
+# Raw data and platform exports
 *.csv
 *.xlsx
-*.json
+*.parquet
+*.feather
+data/raw/
+data/processed/
 
-# Machine Learning artifacts
+# Model and generated artifacts
 *.pt
+*.pth
+*.ckpt
+*.safetensors
 *.pkl
 *.joblib
 *.h5
 *.model
+artifacts/
+outputs/
+ray_results/
 
-# Environment and secrets
+# Secrets (a documented template may be committed)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Python dependencies and virtual environments
+# Python
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 *.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 dist/
 build/
 .venv/
@@ -27,23 +38,17 @@ venv/
 env/
 ENV/
 
-# IDE and editor files
+# Notebook and runtime residue
+.ipynb_checkpoints/
+logs/
+*.log
+*.cache
+cache/
+
+# Editors and operating systems
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 .DS_Store
-
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
-# Ray and DRL artifacts
-ray_results/
-logs/
-*.log
-
-# Data caches
-*.cache
-cache/

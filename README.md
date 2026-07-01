@@ -1,125 +1,107 @@
-# Daily Fantasy Sports Optimizer
-## Zero-Cost, Mathematically Optimal Solver Running on M4 Apple Silicon
+# Fantasy
 
-A cutting-edge Daily Fantasy Sports (DFS) optimizer that combines cloud-based Deep Reinforcement Learning with local robust optimization mathematics to generate tournament-winning lineups.
+A local-first, zero-subscription research platform for building and evaluating
+Daily Fantasy Sports (DFS) lineups on Apple Silicon.
 
-### Project Objective
+The goal is not merely to maximize projected fantasy points. The system is
+intended to model joint player outcomes, contest fields, payout structures, and
+uncertainty, then select a portfolio of lineups whose risk matches the contest.
+No optimizer can guarantee profit or honestly call itself “the best” without
+leakage-free out-of-sample evidence.
 
-To build a **de facto best optimizer** running cost-free on a 16GB M4 Mac by leveraging:
-- **Kaggle GPU Cloud** for deep reinforcement learning (30 hrs/week free compute)
-- **Mathematical Robustness** through covariance matrices and worst-case optimization
-- **Apple MLX Edge Computing** for real-time injury/news processing on Apple Silicon
-- **Modular Rulesets** for instant expansion to NFL, NBA, and MLB sports
+## Status
 
-### Architecture Overview
+This repository is an architecture scaffold. It intentionally contains no
+solver, training, scraping, or automated-entry code yet. The next milestone is
+an end-to-end, reproducible baseline for one platform, sport, and contest type.
 
-#### Phase 1: Cloud Training Environment
-- **Platform:** Kaggle Notebooks (with Google Colab fallback)
-- **Engine:** PyTorch + Ray RLlib
-- **Output:** Lightweight `.pt` tensor weight files (AI "instincts")
-- **Location:** `cloud_training/`
+## Decisions
 
-#### Phase 2: Local Optimization Solver
-- **Library:** PuLP mathematical programming
-- **Upgrade A:** Covariance matrices for tournament strategy (ceiling maximization)
-- **Upgrade B:** Robust optimization for cash games (floor maximization)
-- **Location:** `local_solver/`
+The original blueprint had the right modular instinct, but this foundation
+changes several implementation choices:
 
-#### Phase 3: Apple MLX Real-Time Edge Processing
-- **Purpose:** Read breaking news from Twitter/Sleeper
-- **Advantage:** Native Apple Silicon optimization with minimal memory footprint
-- **Updates:** Dynamic Bayesian probability adjustments pre-lineup lock
-- **Location:** `nlp_edge/`
+| Area | Decision |
+| --- | --- |
+| Optimization | Use SCIP through PySCIPOpt as the primary free solver. It supports the mixed-integer models needed here and ships Apple Silicon wheels. Keep the model layer backend-neutral. |
+| Tournament objective | Optimize simulated payout/utility when field and payout data are available. Covariance is a useful candidate-generation feature, not a substitute for expected ROI. |
+| Cash objective | Support scenario max-min and lower-tail risk such as CVaR. An unconstrained “absolute worst case” is usually too pessimistic. |
+| Joint outcomes | Generate conditional scenarios and estimate regularized covariance. Raw multi-season covariance confounds role, team, and game-environment changes. |
+| Machine learning | Establish projection, simulation, and optimization baselines before trying reinforcement learning. RL remains an experiment only if it wins a time-split ablation. |
+| Cloud compute | Make Kaggle/Colab optional accelerators rather than architectural dependencies or promised quotas. Most solving and baseline modeling should run on the M4. |
+| News | Use timestamped structured events and deterministic validation first. MLX is an optional local extraction/classification backend, not the news source or probability model. |
+| Rules | Version rules by platform, game style, and effective date. The platform salary export is authoritative for each slate. |
 
-#### Phase 4: Modular Rulesets
-- **NFL Ruleset:** QB/WR stacking, heavy covariance constraints
-- **NBA Ruleset:** Guard/Forward optimization, late-scratch injury handling
-- **MLB Ruleset:** Pitcher/hitter stacks, stadium physics integration
-- **Location:** `rulesets/`
+## System flow
 
-### Directory Structure
-
+```text
+salary export + historical results + contest data + timestamped news
+                              |
+                    validated data contracts
+                              |
+              projections + conditional joint scenarios
+                              |
+            candidate lineup generation (SCIP/PySCIPOpt)
+                              |
+             field simulation + payout-aware evaluation
+                              |
+         portfolio selection, exposures, and late-swap plan
+                              |
+                  immutable audit/backtest record
 ```
+
+## Repository layout
+
+```text
 Fantasy/
-├── cloud_training/        # Kaggle GPU training scripts
-│   ├── drl_model.py      # Deep reinforcement learning agent
-│   ├── data_prep.py      # Historical data preprocessing
-│   └── export_weights.py # Export .pt tensor files
-├── local_solver/         # M4 mathematical optimization engine
-│   ├── covariance.py     # Covariance matrix construction
-│   ├── robust_solver.py  # Robust optimization implementation
-│   └── lineup_generator.py
-├── nlp_edge/             # Apple MLX real-time processing
-│   ├── news_parser.py    # Twitter/Sleeper feed parsing
-│   └── bayesian_updater.py
-├── rulesets/             # Sport-specific constraints
-│   ├── nfl.txt           # NFL constraints and stacking rules
-│   ├── nba.txt           # NBA constraints and rules
-│   └── mlb.txt           # MLB constraints and rules
-├── .gitignore            # Excludes data, models, and secrets
-└── README.md             # This file
+├── cloud_training/   # Optional reproducible training jobs and exports
+├── local_solver/     # Candidate, robust-risk, and portfolio optimization
+├── nlp_edge/         # Structured news events; optional MLX inference
+├── rulesets/         # Platform/game-style rules and strategy policy notes
+├── docs/             # Architecture and staged delivery plan
+├── .gitignore
+└── README.md
 ```
 
-### Mathematical Framework
+The module READMEs define boundaries before code is introduced.
 
-**Expected Value Maximization (Traditional):**
-$$\max \sum_{i=1}^{n} E[V_i]$$
+## Mathematical direction
 
-**Tournament Optimization (Covariance-Aware):**
-$$\max E[V] + \lambda \cdot \text{Cov}(V_i, V_j) \text{ for } i \in \text{stack}$$
+Let `x_i` indicate whether player `i` is selected. A fast tournament surrogate
+can include projected score, ownership leverage, and the exact binary pair
+terms from a regularized covariance matrix:
 
-**Robust Optimization (Worst-Case Safety):**
-$$\max_x \min_u Z_u = \max_x \sum_i V_i(u) \text{ subject to } u \in U_{\text{uncertainty}}$$
+```text
+maximize  μᵀx + λ ∑ qᵢⱼ yᵢⱼ - ownership_penalty(x)
+where     yᵢⱼ = xᵢxⱼ
+```
 
-### Technology Stack
+The products are represented with linear constraints, so the model remains a
+mixed-integer linear program. The production tournament ranking should instead
+estimate expected payout from joint player scenarios, simulated opponents, and
+the actual prize table.
 
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| Cloud ML | PyTorch, Ray RLlib | Deep reinforcement learning |
-| Local Solver | PuLP, NumPy, SciPy | Mathematical optimization |
-| Edge ML | Apple MLX | Real-time inference on Apple Silicon |
-| Data | Pandas, Polars | Data processing and analysis |
-| ML Weights | PyTorch `.pt` format | Model serialization |
+For risk-sensitive contests, candidate generation will support scenario floors
+and lower-tail objectives. Portfolio selection is a separate optimization step
+with exposure, overlap, and diversification controls.
 
-### Getting Started
+See [docs/architecture.md](docs/architecture.md) for the model boundaries and
+[docs/roadmap.md](docs/roadmap.md) for the build order.
 
-1. **Set up Python environment:**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate
-   ```
+## Success criteria
 
-2. **Install dependencies (local development):**
-   ```bash
-   pip install pulp numpy scipy pandas mlx-core
-   ```
+- Every decision is reproducible from timestamped inputs and configuration.
+- Validation uses walk-forward time splits and prevents news, ownership, and
+  result leakage.
+- Projection distributions are calibrated, not judged only by point error.
+- Lineups are evaluated on payout, risk, duplication, and drawdown as well as
+  fantasy points.
+- Every advanced component must beat a documented simpler baseline out of
+  sample before it becomes the default.
+- Platform terms, contest rules, and applicable law are respected. This
+  project does not automate contest entry.
 
-3. **For cloud training setup:** See `cloud_training/README.md` for Kaggle notebook instructions.
+## Data and secrets
 
-4. **For live solver execution:** See `local_solver/README.md` for daily lineup generation.
-
-### Key Innovations
-
-✅ **Zero-cost training** via Kaggle free GPU tier (30 hrs/week)  
-✅ **Covariance-aware stacking** for tournament ceilings  
-✅ **Robust worst-case optimization** for cash game floors  
-✅ **Native Apple Silicon** with MLX for memory efficiency  
-✅ **Real-time injury/news integration** via Bayesian updates  
-✅ **Modular architecture** for multi-sport expansion  
-
-### Performance Goals
-
-- **Cloud Training:** Process 1M+ simulated slates weekly
-- **Local Solver:** Generate optimal lineups in <5 seconds
-- **Edge Processing:** Update player probabilities in <500ms post-news
-- **Accuracy:** Beat 80th percentile of all DFS players long-term
-
-### License
-
-This project is optimized for personal use and research. Consult DFS platform rules for bot submission policies.
-
----
-
-**Built for:** M4 Mac, 16GB RAM  
-**Cloud Infrastructure:** Kaggle + Google Colab  
-**Deployment:** Lightweight, zero-subscription model
+Raw data, exports, model weights, generated artifacts, and environment files
+are intentionally excluded from Git. Commit only synthetic fixtures or small
+sanitized examples in explicitly allow-listed test directories.
