@@ -1,0 +1,45 @@
+NBA DAILY FANTASY SPORTS RULESET
+=================================
+
+POSITION CONSTRAINTS:
+- Must include exactly 2 Point Guards (PG)
+- Must include exactly 2 Shooting Guards (SG)
+- Must include exactly 2 Small Forwards (SF)
+- Must include exactly 2 Power Forwards (PF)
+- Must include exactly 1 Center (C)
+
+SALARY CAP:
+- Total lineup salary cannot exceed $50,000 (standard DraftKings)
+
+COVARIANCE STACKING RULES:
+- Prioritize players on same team if game total over 210 points
+- High-usage players (25%+ usage rate) have strong positive covariance
+- Bench players have negative covariance with starters
+- Avoid stacking opposing defensive-focused players
+
+GAME FLOW CORRELATIONS:
+- Back-to-back games: Reduce ceiling, increase floor focus
+- Home court: +2 to 5 PPG boost for home team players
+- Travel (west-east): Increase volatility, reduce early season projections
+
+PLAYER CORRELATION ADJUSTMENTS:
+- Primary ball handler + wing players: High positive covariance
+- Bench/depth players: Often negative covariance (load management)
+- Injury report updates: Real-time recalculation of ownership
+
+INJURY/NEWS ADJUSTMENTS (Real-time via MLX):
+- Star player out: Massive opportunity for secondary options
+- Late-scratch (within 2 hours): Shift lineup within 5 minutes
+- Foul trouble: Live-update player ceiling downward in real-time
+- Coach's decision (load management): Update probability distribution
+
+TOURNAMENT VS CASH GAME MODES:
+- Cash (50/50): Focus on consistent, low-variance lineups
+- Tournament: Stack high-usage players, include lottery tickets
+- Contrarian threshold: If player >40% owned, reduce exposure by 50%
+
+NOTES FOR LOCAL SOLVER:
+- Tip-off adjustments are critical: process news up to 30 min before game
+- Monitor Sleeper alerts for late-injury confirmations
+- Use 5-minute rolling average of injury/rest probabilities
+- Rebuild full covariance matrix weekly (fast NBA changes)

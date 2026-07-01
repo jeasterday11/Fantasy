@@ -1,0 +1,47 @@
+MLB DAILY FANTASY SPORTS RULESET
+=================================
+
+POSITION CONSTRAINTS:
+- Must include exactly 1 Pitcher (P)
+- Must include exactly 8 Hitters (C, 1B, 2B, 3B, SS, OF, OF, OF)
+  where at least 1 outfielder must be included
+
+SALARY CAP:
+- Total lineup salary cannot exceed $50,000 (standard DraftKings)
+
+COVARIANCE STACKING RULES:
+- Pitcher + opposing team's top 3 hitters: Build offensive stacks
+- Pitcher + own team's hitters: Only if pitcher is high-strikeout (K > 8 per game)
+- Strong pitcher matchups: Increase floor, reduce ceiling plays
+- Weak pitcher matchups: Maximize ceiling with volume plays
+
+STADIUM PHYSICS CONSTRAINTS:
+- Wind direction/speed: Heavy impact on fly ball outcomes
+  - Tailwind (outfield): +15% boost to OF correlation
+  - Headwind (outfield): -15% reduction to OF ceiling
+- Park factors: Adjust projections based on batter handedness vs pitcher
+- Elevation (high altitude): Increase projection ceiling by 5-10%
+
+PLAYER CORRELATION ADJUSTMENTS:
+- Lineup position in batting order: Leadoff + cleanup hitters higher correlation
+- Same-team hitters: Low to moderate positive covariance (game outcome dependent)
+- Opposing pitcher strikeouts: Negative covariance with hitter ceiling
+- DH slots: High covariance with cleanup hitters
+
+INJURY/NEWS ADJUSTMENTS (Real-time via MLX):
+- Pitcher injury: Rebuild entire slate (pitcher is foundation)
+- Star hitter out: Shift to backup, adjust covariance matrix
+- Weather update (wind shift): Recalculate OF ceiling within 2 hours of first pitch
+- Lineup announcement: Real-time adjustment of batter probability distributions
+
+TOURNAMENT VS CASH GAME MODES:
+- Cash (50/50): Pair elite pitcher with floor hitters
+- Tournament: Contrarian stacks, high-ceiling outfield plays
+- Ownership concentration: If pitcher >60% owned, build non-correlated stack
+
+NOTES FOR LOCAL SOLVER:
+- Incorporate Vegas moneyline/over-under into projections
+- Pitcher rest days: Boost ace pitcher ceiling by 8% (well-rested advantage)
+- Build covariance from previous season + current season (80/20 weighting)
+- Weather updates critical: Check up to 2 hours before first pitch
+- Park factors dataset required (dimensions, altitude, historical performance)

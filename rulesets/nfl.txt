@@ -1,0 +1,45 @@
+NFL DAILY FANTASY SPORTS RULESET
+=================================
+
+POSITION CONSTRAINTS:
+- Must include exactly 1 Quarterback (QB)
+- Must include exactly 2 Running Backs (RB)
+- Must include exactly 3 Wide Receivers (WR)
+- Must include exactly 1 Tight End (TE)
+- Must include exactly 1 Flex (RB/WR/TE)
+- Must include exactly 1 Defense/Special Teams (DST)
+
+SALARY CAP:
+- Total lineup salary cannot exceed $50,000 (standard DraftKings)
+
+COVARIANCE STACKING RULES:
+- If QB selected, prioritize WR/TE that are pass catchers for that QB
+- QB + 2+ pass catchers from same team = primary stack
+- If game total over 45 points, increase WR/TE allocation from game
+- Avoid stacking opposite team defense against selected QB
+
+GAME FLOW CORRELATIONS:
+- High over/under games (>45): Maximize ceiling with 3+ stack
+- Low under/under games (<38): Focus on floor with 1-2 stack only
+- Playoff games: Increase volatility preference (more ceiling)
+- Divisional games: Decrease ownership correlation (more contrarian)
+
+PLAYER CORRELATION ADJUSTMENTS:
+- Same team passing game: High positive covariance
+- Same game rushing game: Medium positive covariance (game script dependent)
+- DST vs selected QB: High negative covariance (avoid together)
+- Backup QB scenarios: Increase ceiling weighting by 15%
+
+INJURY/NEWS ADJUSTMENTS (Real-time via MLX):
+- Starter out: Move salary to backup + correlated pass catchers
+- Weather update (wind >15mph): Decrease passing game ownership
+- Vegas line shift >2 pts: Recalculate opportunity model
+
+TOURNAMENT VS CASH GAME MODES:
+- Cash (50/50): Max robust optimization floor
+- Tournament: Max covariance ceiling with contrarian weights
+
+NOTES FOR LOCAL SOLVER:
+- Build covariance matrix from last 3 seasons of play
+- Update correlations weekly based on current season performance
+- Bayesian prior: Historical covariance gets 70% weight, current season 30%

@@ -1,0 +1,49 @@
+# Data files
+*.csv
+*.xlsx
+*.json
+
+# Machine Learning artifacts
+*.pt
+*.pkl
+*.joblib
+*.h5
+*.model
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+
+# Python dependencies and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+ENV/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Ray and DRL artifacts
+ray_results/
+logs/
+*.log
+
+# Data caches
+*.cache
+cache/
