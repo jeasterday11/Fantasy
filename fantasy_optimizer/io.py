@@ -215,6 +215,27 @@ def load_covariance(path: Path, players: Sequence[Player]) -> np.ndarray:
     return covariance
 
 
+def covariance_from_scenarios(
+    players: Sequence[Player], shrinkage: float = 0.1
+) -> np.ndarray:
+    """Estimate a regularized covariance matrix from shared scenario columns."""
+    names = scenario_names(players)
+    if len(names) < 2:
+        raise ValueError(
+            "at least two scenario_* columns are required to estimate covariance"
+        )
+    if not 0.0 <= shrinkage <= 1.0:
+        raise ValueError("covariance shrinkage must be between 0 and 1")
+    outcomes = np.array(
+        [[player.scenarios[name] for name in names] for player in players],
+        dtype=float,
+    )
+    sample = np.atleast_2d(np.cov(outcomes, rowvar=True, ddof=1))
+    diagonal = np.diag(np.diag(sample))
+    regularized = (1.0 - shrinkage) * sample + shrinkage * diagonal
+    return (regularized + regularized.T) / 2.0
+
+
 def write_lineups(path: Path, lineups: Iterable[Lineup]) -> None:
     columns = [
         "lineup",
@@ -231,6 +252,8 @@ def write_lineups(path: Path, lineups: Iterable[Lineup]) -> None:
         "lineup_projection",
         "lineup_covariance",
         "lineup_minimum_scenario",
+        "solver_optimal",
+        "solver_message",
     ]
     with Path(path).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
@@ -258,8 +281,56 @@ def write_lineups(path: Path, lineups: Iterable[Lineup]) -> None:
                             if lineup.minimum_scenario is None
                             else f"{lineup.minimum_scenario:.4f}"
                         ),
+                        "solver_optimal": lineup.solver_optimal,
+                        "solver_message": lineup.solver_message,
                     }
                 )
+
+
+def write_wide_lineups(path: Path, lineups: Sequence[Lineup]) -> None:
+    """Write one lineup per row with a column for each roster slot."""
+    if not lineups:
+        raise ValueError("at least one lineup is required")
+    slots = [assignment.slot for assignment in lineups[0].assignments]
+    columns = [
+        "lineup",
+        *slots,
+        "salary",
+        "projection",
+        "ownership_sum",
+        "covariance",
+        "minimum_scenario",
+        "solver_optimal",
+        "solver_message",
+    ]
+    with Path(path).open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns)
+        writer.writeheader()
+        for lineup_number, lineup in enumerate(lineups, start=1):
+            assignments = {item.slot: item.player for item in lineup.assignments}
+            writer.writerow(
+                {
+                    "lineup": lineup_number,
+                    **{
+                        slot: (
+                            f"{assignments[slot].name} "
+                            f"({assignments[slot].player_id})"
+                        )
+                        for slot in slots
+                    },
+                    "salary": lineup.salary,
+                    "projection": f"{lineup.projected_points:.4f}",
+                    "ownership_sum": f"{lineup.ownership_sum:.6f}",
+                    "covariance": f"{lineup.covariance:.4f}",
+                    "minimum_scenario": (
+                        ""
+                        if lineup.minimum_scenario is None
+                        else f"{lineup.minimum_scenario:.4f}"
+                    ),
+                    "solver_optimal": lineup.solver_optimal,
+                    "solver_message": lineup.solver_message,
+                }
+            )
 
 
 def scenario_names(players: Sequence[Player]) -> Tuple[str, ...]:

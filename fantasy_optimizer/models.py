@@ -51,10 +51,12 @@ class OptimizationConfig:
     lineup_count: int = 1
     max_overlap: Optional[int] = None
     time_limit: Optional[float] = 30.0
-    mip_gap: Optional[float] = 0.0
+    mip_gap: Optional[float] = 0.01
     nfl_qb_stack: int = 0
     nfl_bring_back: int = 0
     forbid_dst_vs_offense: bool = False
+    max_exposure: float = 1.0
+    player_max_exposure: Dict[str, float] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class Lineup:
     covariance: float
     minimum_scenario: Optional[float]
     solver_objective: float
+    solver_optimal: bool = True
+    solver_message: str = ""
 
     @property
     def player_ids(self) -> FrozenSet[str]:

@@ -1,5 +1,6 @@
 """Mixed-integer lineup optimization using SciPy's HiGHS backend."""
 
+import math
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -135,6 +136,21 @@ def _validate(
         )
     if config.nfl_qb_stack < 0 or config.nfl_bring_back < 0:
         raise ValueError("stack counts cannot be negative")
+    if not 0.0 <= config.max_exposure <= 1.0:
+        raise ValueError("max_exposure must be between 0 and 1")
+    unknown_exposures = sorted(set(config.player_max_exposure) - set(ids))
+    if unknown_exposures:
+        raise ValueError(
+            "exposure limits reference unknown players: "
+            + ", ".join(unknown_exposures)
+        )
+    invalid_exposures = {
+        player_id: exposure
+        for player_id, exposure in config.player_max_exposure.items()
+        if not 0.0 <= exposure <= 1.0
+    }
+    if invalid_exposures:
+        raise ValueError("all player exposure limits must be between 0 and 1")
     return scenarios
 
 
@@ -145,6 +161,7 @@ def _build_model(
     covariance: Optional[np.ndarray],
     scenarios: Sequence[str],
     previous_lineups: Sequence[frozenset],
+    exposure_counts: Optional[Mapping[str, int]] = None,
 ) -> _BuiltModel:
     model = _Model()
     mode = config.mode.lower()
@@ -247,6 +264,19 @@ def _build_model(
             -np.inf,
             float(max_overlap),
         )
+
+    if exposure_counts is not None:
+        for index, player in enumerate(players):
+            exposure = config.player_max_exposure.get(
+                player.player_id, config.max_exposure
+            )
+            maximum_count = math.ceil(exposure * config.lineup_count - 1e-12)
+            if exposure_counts.get(player.player_id, 0) >= maximum_count:
+                model.add_constraint(
+                    {selected[index]: 1.0},
+                    -np.inf,
+                    0.0,
+                )
 
     if mode == "tournament" and covariance is not None:
         for left in range(len(players)):
@@ -365,6 +395,7 @@ def _lineup_from_solution(
     built: _BuiltModel,
     players: Sequence[Player],
     ruleset: Ruleset,
+    config: OptimizationConfig,
     covariance: Optional[np.ndarray],
     scenarios: Sequence[str],
 ) -> Lineup:
@@ -396,6 +427,22 @@ def _lineup_from_solution(
             sum(player.scenarios[scenario] for player in chosen)
             for scenario in scenarios
         )
+    mode = config.mode.lower()
+    if mode in {"robust", "cash"}:
+        solver_objective = (
+            float(minimum_scenario)
+            + config.robust_mean_weight * sum(player.projection for player in chosen)
+        )
+    else:
+        solver_objective = (
+            sum(player.projection for player in chosen)
+            - config.ownership_weight * sum(player.ownership for player in chosen)
+            + (
+                config.covariance_weight * lineup_covariance
+                if mode == "tournament"
+                else 0.0
+            )
+        )
     return Lineup(
         assignments=tuple(assignments),
         salary=sum(player.salary for player in chosen),
@@ -403,8 +450,169 @@ def _lineup_from_solution(
         ownership_sum=sum(player.ownership for player in chosen),
         covariance=lineup_covariance,
         minimum_scenario=minimum_scenario,
-        solver_objective=-float(result.fun),
+        solver_objective=solver_objective,
+        solver_optimal=bool(result.success),
+        solver_message=str(result.message or ""),
     )
+
+
+def _solve_model(model: _Model, config: OptimizationConfig):
+    objective, integrality, bounds, constraints = model.arrays()
+    options = {"disp": False}
+    if config.time_limit is not None:
+        options["time_limit"] = float(config.time_limit)
+    if config.mip_gap is not None:
+        options["mip_rel_gap"] = float(config.mip_gap)
+    return milp(
+        c=objective,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints,
+        options=options,
+    )
+
+
+def _merge_lineup_model(
+    portfolio: _Model, built: _BuiltModel, lineup_number: int
+) -> _BuiltModel:
+    offset = len(portfolio.variables)
+    portfolio.variables.extend(
+        _Variable(
+            name=f"lineup[{lineup_number}].{variable.name}",
+            lower=variable.lower,
+            upper=variable.upper,
+            integer=variable.integer,
+            objective=variable.objective,
+        )
+        for variable in built.model.variables
+    )
+    for row, lower, upper in zip(
+        built.model.rows, built.model.lower, built.model.upper
+    ):
+        portfolio.add_constraint(
+            {index + offset: value for index, value in row.items()},
+            lower,
+            upper,
+        )
+    return _BuiltModel(
+        model=portfolio,
+        selected={key: value + offset for key, value in built.selected.items()},
+        assigned={key: value + offset for key, value in built.assigned.items()},
+        pair_variables={
+            key: value + offset for key, value in built.pair_variables.items()
+        },
+        minimum_score=(
+            None
+            if built.minimum_score is None
+            else built.minimum_score + offset
+        ),
+    )
+
+
+def _optimize_joint_portfolio(
+    players: Sequence[Player],
+    ruleset: Ruleset,
+    config: OptimizationConfig,
+    covariance: Optional[np.ndarray],
+    scenarios: Sequence[str],
+) -> List[Lineup]:
+    portfolio = _Model()
+    built_lineups = []
+    for lineup_number in range(config.lineup_count):
+        local = _build_model(
+            players,
+            ruleset,
+            config,
+            covariance,
+            scenarios,
+            previous_lineups=(),
+        )
+        built_lineups.append(
+            _merge_lineup_model(portfolio, local, lineup_number)
+        )
+
+    # Lineup labels are interchangeable. Ordering an arbitrary player-index
+    # signature removes most of that portfolio symmetry without excluding any
+    # set of lineups.
+    for left, right in zip(built_lineups, built_lineups[1:]):
+        signature = {}
+        for player_index in range(len(players)):
+            weight = float(player_index + 1)
+            signature[left.selected[player_index]] = weight
+            signature[right.selected[player_index]] = -weight
+        portfolio.add_constraint(signature, -np.inf, 0.0)
+
+    for player_index, player in enumerate(players):
+        exposure = config.player_max_exposure.get(
+            player.player_id, config.max_exposure
+        )
+        maximum_count = math.ceil(exposure * config.lineup_count - 1e-12)
+        portfolio.add_constraint(
+            {
+                built.selected[player_index]: 1.0
+                for built in built_lineups
+            },
+            -np.inf,
+            float(maximum_count),
+        )
+
+    max_overlap = (
+        ruleset.roster_size - 1
+        if config.max_overlap is None
+        else config.max_overlap
+    )
+    for left in range(config.lineup_count):
+        for right in range(left + 1, config.lineup_count):
+            overlap_variables = {}
+            for player_index, player in enumerate(players):
+                overlap = portfolio.add_variable(
+                    f"overlap[{left},{right},{player.player_id}]"
+                )
+                overlap_variables[overlap] = 1.0
+                left_selected = built_lineups[left].selected[player_index]
+                right_selected = built_lineups[right].selected[player_index]
+                portfolio.add_constraint(
+                    {overlap: 1.0, left_selected: -1.0},
+                    -np.inf,
+                    0.0,
+                )
+                portfolio.add_constraint(
+                    {overlap: 1.0, right_selected: -1.0},
+                    -np.inf,
+                    0.0,
+                )
+                portfolio.add_constraint(
+                    {
+                        overlap: 1.0,
+                        left_selected: -1.0,
+                        right_selected: -1.0,
+                    },
+                    -1.0,
+                    np.inf,
+                )
+            portfolio.add_constraint(
+                overlap_variables,
+                -np.inf,
+                float(max_overlap),
+            )
+
+    result = _solve_model(portfolio, config)
+    if result.x is None:
+        message = result.message or "no feasible solution"
+        raise OptimizationError(f"portfolio could not be generated: {message}")
+    lineups = [
+        _lineup_from_solution(
+            result,
+            built,
+            players,
+            ruleset,
+            config,
+            covariance,
+            scenarios,
+        )
+        for built in built_lineups
+    ]
+    return sorted(lineups, key=lambda lineup: lineup.solver_objective, reverse=True)
 
 
 def optimize_lineups(
@@ -415,33 +623,34 @@ def optimize_lineups(
 ) -> List[Lineup]:
     """Generate one or more valid, overlap-constrained lineups."""
     scenarios = _validate(players, ruleset, config, covariance)
+    exposure_is_active = config.max_exposure < 1.0 or any(
+        exposure < 1.0 for exposure in config.player_max_exposure.values()
+    )
+    if config.lineup_count > 1 and exposure_is_active:
+        return _optimize_joint_portfolio(
+            players, ruleset, config, covariance, scenarios
+        )
+
     lineups: List[Lineup] = []
     previous: List[frozenset] = []
 
     for lineup_number in range(1, config.lineup_count + 1):
         built = _build_model(
-            players, ruleset, config, covariance, scenarios, previous
+            players,
+            ruleset,
+            config,
+            covariance,
+            scenarios,
+            previous,
         )
-        objective, integrality, bounds, constraints = built.model.arrays()
-        options = {"disp": False}
-        if config.time_limit is not None:
-            options["time_limit"] = float(config.time_limit)
-        if config.mip_gap is not None:
-            options["mip_rel_gap"] = float(config.mip_gap)
-        result = milp(
-            c=objective,
-            integrality=integrality,
-            bounds=bounds,
-            constraints=constraints,
-            options=options,
-        )
+        result = _solve_model(built.model, config)
         if result.x is None:
             message = result.message or "no feasible solution"
             raise OptimizationError(
                 f"lineup {lineup_number} could not be generated: {message}"
             )
         lineup = _lineup_from_solution(
-            result, built, players, ruleset, covariance, scenarios
+            result, built, players, ruleset, config, covariance, scenarios
         )
         lineups.append(lineup)
         previous.append(lineup.player_ids)

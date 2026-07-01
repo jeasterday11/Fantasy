@@ -48,6 +48,23 @@ python3 -m fantasy_optimizer \
   --output tournament-lineups.csv
 ```
 
+If `--covariance` is omitted in tournament mode, covariance is estimated from
+the `scenario_*` columns with configurable diagonal shrinkage:
+
+```bash
+python3 -m fantasy_optimizer \
+  --players examples/nfl_players.csv \
+  --sport nfl \
+  --mode tournament \
+  --covariance-weight 0.15 \
+  --covariance-shrinkage 0.20 \
+  --lineups 20 \
+  --max-exposure 0.60 \
+  --player-max-exposure buf_qb=0.35 \
+  --wide-output rosters.csv \
+  --output lineup-audit.csv
+```
+
 Robust mode maximizes the lowest lineup score across every `scenario_*` column:
 
 ```bash
@@ -98,9 +115,15 @@ default unspecified pairs and variances to zero.
 - Exact covariance and ownership-adjusted tournament objectives.
 - Max-min robust optimization over user-provided scenarios.
 - Multiple lineups with maximum-overlap limits.
+- Joint portfolio optimization for global/per-player exposure and overlap caps.
 - Optional NFL QB stacks, bring-backs, and DST/opposing-offense exclusions.
-- Square and sparse covariance formats.
-- Validated CSV input and detailed lineup CSV output.
+- Square, sparse, and scenario-estimated covariance.
+- Validated CSV input plus detailed audit and wide roster CSV outputs.
+
+Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
+limit and 1% relative optimality gap keep local runs bounded; if the time limit
+is reached after a feasible portfolio is found, that portfolio is exported and
+clearly marked `solver_optimal=false`.
 
 ## Architecture decisions
 

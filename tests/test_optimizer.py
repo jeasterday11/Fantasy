@@ -1,4 +1,5 @@
 from pathlib import Path
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -98,6 +99,46 @@ def test_multiple_lineups_respect_overlap():
     )
     assert len(lineups) == 2
     assert len(lineups[0].player_ids & lineups[1].player_ids) <= 1
+
+
+def test_multiple_lineups_respect_global_exposure_cap():
+    players = [
+        player("a", 10, team="A"),
+        player("b", 9, team="B"),
+        player("c", 8, team="B"),
+        player("d", 7, team="A"),
+    ]
+    lineups = optimize_lineups(
+        players,
+        small_ruleset(),
+        OptimizationConfig(
+            lineup_count=3,
+            max_overlap=1,
+            max_exposure=0.5,
+        ),
+    )
+    counts = Counter(
+        player_id for lineup in lineups for player_id in lineup.player_ids
+    )
+    assert max(counts.values()) <= 2
+
+
+def test_player_specific_exposure_override():
+    players = [
+        player("a", 10, team="A"),
+        player("b", 9, team="B"),
+        player("c", 8, team="B"),
+    ]
+    lineups = optimize_lineups(
+        players,
+        small_ruleset(),
+        OptimizationConfig(
+            lineup_count=2,
+            max_overlap=1,
+            player_max_exposure={"a": 0.5},
+        ),
+    )
+    assert sum("a" in lineup.player_ids for lineup in lineups) == 1
 
 
 def test_example_nfl_input_generates_legal_stacked_lineup(tmp_path):
