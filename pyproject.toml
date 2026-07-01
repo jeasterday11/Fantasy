@@ -19,6 +19,7 @@ dev = ["pytest>=8,<9"]
 [project.scripts]
 fantasy-optimize = "fantasy_optimizer.cli:main"
 fantasy-simulate = "fantasy_optimizer.simulation_cli:main"
+fantasy-backtest = "fantasy_optimizer.backtest_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["fantasy_optimizer*"]

@@ -110,6 +110,42 @@ When installed, the equivalent command is `fantasy-simulate`. The simulator:
 - reports expected payout, profit, ROI, cash rate, finish rate, rank, and
   downside/upside quantiles for each lineup and the portfolio.
 
+## Backtest historical slates
+
+Each historical player file uses the normal pre-lock columns plus an
+`actual_points` column. A manifest keeps slates chronological:
+
+```text
+slate_id,slate_date,players_file
+week-01,2026-09-10,data/week-01.csv
+week-02,2026-09-17,data/week-02.csv
+```
+
+Run the full optimizer/field/payout replay:
+
+```bash
+python3 -m fantasy_optimizer.backtest_cli \
+  --manifest examples/backtest_manifest.csv \
+  --payouts examples/payouts.csv \
+  --sport nfl \
+  --entry-fee 5 \
+  --opponents 200 \
+  --lineups 3 \
+  --mode projection \
+  --max-overlap 7 \
+  --nfl-qb-stack 1 \
+  --field-min-salary 45000 \
+  --field-stack-rate 0.75 \
+  --field-bring-back-rate 0.40 \
+  --report-output backtest-slates.csv \
+  --summary-output backtest-summary.csv
+```
+
+When installed, use `fantasy-backtest`. Actual points are loaded separately
+and introduced only after the optimizer and simulated field have committed
+their lineups. The report includes MAE, RMSE, bias, empirical CRPS, interval
+coverage, realized ROI, and regret versus a post-result oracle lineup.
+
 ## Player CSV
 
 Required columns:
@@ -148,6 +184,8 @@ default unspecified pairs and variances to zero.
 - Square, sparse, and scenario-estimated covariance.
 - Validated CSV input plus detailed audit and wide roster CSV outputs.
 - Payout-aware field simulation with tie and duplication handling.
+- Chronological historical backtesting with leakage boundaries and oracle
+  regret.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit
