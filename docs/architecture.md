@@ -39,8 +39,8 @@ just positions. This handles multi-position eligibility without double
 counting. Hard constraints include salary, uniqueness, slate eligibility, and
 the ruleset loaded for the contest.
 
-The primary solver is SCIP through PySCIPOpt. For binary player variables,
-`y_ij = x_i x_j` is represented exactly by:
+The implemented solver is SciPy's HiGHS MILP backend. For binary player
+variables, `y_ij = x_i x_j` is represented exactly by:
 
 ```text
 y_ij <= x_i

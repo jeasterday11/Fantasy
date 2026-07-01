@@ -1,0 +1,448 @@
+"""Mixed-integer lineup optimization using SciPy's HiGHS backend."""
+
+from dataclasses import dataclass
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import coo_matrix
+
+from .io import scenario_names
+from .models import (
+    Assignment,
+    Lineup,
+    OptimizationConfig,
+    Player,
+    Ruleset,
+)
+
+
+class OptimizationError(RuntimeError):
+    """Raised when a valid lineup cannot be produced."""
+
+
+@dataclass
+class _Variable:
+    name: str
+    lower: float
+    upper: float
+    integer: int
+    objective: float = 0.0
+
+
+class _Model:
+    def __init__(self) -> None:
+        self.variables: List[_Variable] = []
+        self.rows: List[Dict[int, float]] = []
+        self.lower: List[float] = []
+        self.upper: List[float] = []
+
+    def add_variable(
+        self,
+        name: str,
+        lower: float = 0.0,
+        upper: float = 1.0,
+        integer: int = 1,
+        objective: float = 0.0,
+    ) -> int:
+        index = len(self.variables)
+        self.variables.append(_Variable(name, lower, upper, integer, objective))
+        return index
+
+    def add_constraint(
+        self,
+        coefficients: Mapping[int, float],
+        lower: float = -np.inf,
+        upper: float = np.inf,
+    ) -> None:
+        cleaned = {
+            index: value
+            for index, value in coefficients.items()
+            if abs(value) > 1e-12
+        }
+        self.rows.append(cleaned)
+        self.lower.append(lower)
+        self.upper.append(upper)
+
+    def arrays(self):
+        row_indices: List[int] = []
+        column_indices: List[int] = []
+        values: List[float] = []
+        for row_index, row in enumerate(self.rows):
+            for column_index, value in row.items():
+                row_indices.append(row_index)
+                column_indices.append(column_index)
+                values.append(value)
+        matrix = coo_matrix(
+            (values, (row_indices, column_indices)),
+            shape=(len(self.rows), len(self.variables)),
+        ).tocsr()
+        objective = np.array([variable.objective for variable in self.variables])
+        integrality = np.array([variable.integer for variable in self.variables])
+        bounds = Bounds(
+            [variable.lower for variable in self.variables],
+            [variable.upper for variable in self.variables],
+        )
+        constraints = LinearConstraint(matrix, self.lower, self.upper)
+        return objective, integrality, bounds, constraints
+
+
+@dataclass
+class _BuiltModel:
+    model: _Model
+    selected: Dict[int, int]
+    assigned: Dict[Tuple[int, int], int]
+    pair_variables: Dict[Tuple[int, int], int]
+    minimum_score: Optional[int]
+
+
+def _validate(
+    players: Sequence[Player],
+    ruleset: Ruleset,
+    config: OptimizationConfig,
+    covariance: Optional[np.ndarray],
+) -> Tuple[str, ...]:
+    if not players:
+        raise ValueError("at least one player is required")
+    ids = [player.player_id for player in players]
+    if len(ids) != len(set(ids)):
+        raise ValueError("player IDs must be unique")
+    mode = config.mode.lower()
+    if mode not in {"projection", "tournament", "robust", "cash"}:
+        raise ValueError("mode must be projection, tournament, robust, or cash")
+    if mode == "tournament" and covariance is None:
+        raise ValueError("tournament mode requires a covariance matrix")
+    if covariance is not None and covariance.shape != (len(players), len(players)):
+        raise ValueError("covariance shape must match the player count")
+    if covariance is not None:
+        if not np.all(np.isfinite(covariance)):
+            raise ValueError("covariance must contain only finite values")
+        if not np.allclose(covariance, covariance.T, atol=1e-8):
+            raise ValueError("covariance must be symmetric")
+    scenarios = scenario_names(players)
+    if mode in {"robust", "cash"} and not scenarios:
+        raise ValueError("robust mode requires scenario_* columns in the player CSV")
+    if config.lineup_count < 1:
+        raise ValueError("lineup_count must be at least 1")
+    max_overlap = (
+        ruleset.roster_size - 1
+        if config.max_overlap is None
+        else config.max_overlap
+    )
+    if config.lineup_count > 1 and not 0 <= max_overlap < ruleset.roster_size:
+        raise ValueError(
+            f"max_overlap must be between 0 and {ruleset.roster_size - 1}"
+        )
+    if config.nfl_qb_stack < 0 or config.nfl_bring_back < 0:
+        raise ValueError("stack counts cannot be negative")
+    return scenarios
+
+
+def _build_model(
+    players: Sequence[Player],
+    ruleset: Ruleset,
+    config: OptimizationConfig,
+    covariance: Optional[np.ndarray],
+    scenarios: Sequence[str],
+    previous_lineups: Sequence[frozenset],
+) -> _BuiltModel:
+    model = _Model()
+    mode = config.mode.lower()
+    selected: Dict[int, int] = {}
+    assigned: Dict[Tuple[int, int], int] = {}
+    pair_variables: Dict[Tuple[int, int], int] = {}
+
+    for player_index, player in enumerate(players):
+        objective = 0.0
+        if mode in {"projection", "tournament"}:
+            value = player.projection - config.ownership_weight * player.ownership
+            if mode == "tournament" and covariance is not None:
+                value += config.covariance_weight * covariance[
+                    player_index, player_index
+                ]
+            objective = -value
+        elif mode in {"robust", "cash"}:
+            objective = -config.robust_mean_weight * player.projection
+        selected[player_index] = model.add_variable(
+            f"selected[{player.player_id}]", objective=objective
+        )
+
+    for slot_index, slot in enumerate(ruleset.slots):
+        eligible = []
+        for player_index, player in enumerate(players):
+            if slot.accepts(player):
+                variable = model.add_variable(
+                    f"assigned[{player.player_id},{slot.name}]"
+                )
+                assigned[player_index, slot_index] = variable
+                eligible.append(variable)
+        if not eligible:
+            raise OptimizationError(f"no player is eligible for slot {slot.name}")
+        model.add_constraint({variable: 1.0 for variable in eligible}, 1.0, 1.0)
+
+    for player_index in range(len(players)):
+        coefficients = {selected[player_index]: 1.0}
+        for (candidate_index, _slot_index), variable in assigned.items():
+            if candidate_index == player_index:
+                coefficients[variable] = -1.0
+        model.add_constraint(coefficients, 0.0, 0.0)
+
+    model.add_constraint(
+        {
+            selected[index]: float(player.salary)
+            for index, player in enumerate(players)
+        },
+        float(ruleset.min_salary),
+        float(ruleset.salary_cap),
+    )
+
+    teams = sorted({player.team for player in players})
+    if ruleset.min_teams:
+        team_used = {
+            team: model.add_variable(f"team_used[{team}]") for team in teams
+        }
+        model.add_constraint(
+            {variable: 1.0 for variable in team_used.values()},
+            float(ruleset.min_teams),
+            np.inf,
+        )
+        for team, team_variable in team_used.items():
+            team_players = [
+                index for index, player in enumerate(players) if player.team == team
+            ]
+            coefficients = {team_variable: 1.0}
+            coefficients.update({selected[index]: -1.0 for index in team_players})
+            model.add_constraint(coefficients, -np.inf, 0.0)
+            for index in team_players:
+                model.add_constraint(
+                    {selected[index]: 1.0, team_variable: -1.0},
+                    -np.inf,
+                    0.0,
+                )
+
+    if ruleset.max_from_team is not None:
+        for team in teams:
+            model.add_constraint(
+                {
+                    selected[index]: 1.0
+                    for index, player in enumerate(players)
+                    if player.team == team
+                },
+                -np.inf,
+                float(ruleset.max_from_team),
+            )
+
+    max_overlap = (
+        ruleset.roster_size - 1
+        if config.max_overlap is None
+        else config.max_overlap
+    )
+    for previous in previous_lineups:
+        model.add_constraint(
+            {
+                selected[index]: 1.0
+                for index, player in enumerate(players)
+                if player.player_id in previous
+            },
+            -np.inf,
+            float(max_overlap),
+        )
+
+    if mode == "tournament" and covariance is not None:
+        for left in range(len(players)):
+            for right in range(left + 1, len(players)):
+                value = float(covariance[left, right])
+                if abs(value) <= 1e-12:
+                    continue
+                pair = model.add_variable(
+                    f"pair[{players[left].player_id},{players[right].player_id}]",
+                    objective=-2.0 * config.covariance_weight * value,
+                )
+                pair_variables[left, right] = pair
+                model.add_constraint(
+                    {pair: 1.0, selected[left]: -1.0}, -np.inf, 0.0
+                )
+                model.add_constraint(
+                    {pair: 1.0, selected[right]: -1.0}, -np.inf, 0.0
+                )
+                model.add_constraint(
+                    {
+                        pair: 1.0,
+                        selected[left]: -1.0,
+                        selected[right]: -1.0,
+                    },
+                    -1.0,
+                    np.inf,
+                )
+
+    minimum_score = None
+    if mode in {"robust", "cash"}:
+        minimum_score = model.add_variable(
+            "minimum_scenario_score",
+            lower=-np.inf,
+            upper=np.inf,
+            integer=0,
+            objective=-1.0,
+        )
+        for scenario in scenarios:
+            coefficients = {minimum_score: 1.0}
+            coefficients.update(
+                {
+                    selected[index]: -player.scenarios[scenario]
+                    for index, player in enumerate(players)
+                }
+            )
+            model.add_constraint(coefficients, -np.inf, 0.0)
+
+    if (
+        config.nfl_qb_stack
+        or config.nfl_bring_back
+        or config.forbid_dst_vs_offense
+    ):
+        _add_nfl_strategy_constraints(model, players, selected, config)
+
+    return _BuiltModel(
+        model=model,
+        selected=selected,
+        assigned=assigned,
+        pair_variables=pair_variables,
+        minimum_score=minimum_score,
+    )
+
+
+def _add_nfl_strategy_constraints(
+    model: _Model,
+    players: Sequence[Player],
+    selected: Mapping[int, int],
+    config: OptimizationConfig,
+) -> None:
+    quarterbacks = [
+        (index, player)
+        for index, player in enumerate(players)
+        if "QB" in player.positions
+    ]
+    for quarterback_index, quarterback in quarterbacks:
+        if config.nfl_qb_stack:
+            pass_catchers = {
+                selected[index]: 1.0
+                for index, player in enumerate(players)
+                if player.team == quarterback.team
+                and player.positions.intersection({"WR", "TE"})
+            }
+            pass_catchers[selected[quarterback_index]] = -float(config.nfl_qb_stack)
+            model.add_constraint(pass_catchers, 0.0, np.inf)
+        if config.nfl_bring_back:
+            opponents = {
+                selected[index]: 1.0
+                for index, player in enumerate(players)
+                if player.team == quarterback.opponent
+                and player.positions.intersection({"RB", "WR", "TE"})
+            }
+            opponents[selected[quarterback_index]] = -float(config.nfl_bring_back)
+            model.add_constraint(opponents, 0.0, np.inf)
+
+    if config.forbid_dst_vs_offense:
+        for defense_index, defense in enumerate(players):
+            if "DST" not in defense.positions:
+                continue
+            for offense_index, offense in enumerate(players):
+                if (
+                    offense.team == defense.opponent
+                    and offense.positions.intersection({"QB", "RB", "WR", "TE"})
+                ):
+                    model.add_constraint(
+                        {
+                            selected[defense_index]: 1.0,
+                            selected[offense_index]: 1.0,
+                        },
+                        -np.inf,
+                        1.0,
+                    )
+
+
+def _lineup_from_solution(
+    result,
+    built: _BuiltModel,
+    players: Sequence[Player],
+    ruleset: Ruleset,
+    covariance: Optional[np.ndarray],
+    scenarios: Sequence[str],
+) -> Lineup:
+    assignments = []
+    selected_indices = []
+    for slot_index, slot in enumerate(ruleset.slots):
+        matches = [
+            player_index
+            for (player_index, candidate_slot), variable in built.assigned.items()
+            if candidate_slot == slot_index and result.x[variable] > 0.5
+        ]
+        if len(matches) != 1:
+            raise OptimizationError(
+                f"solver returned an invalid assignment for slot {slot.name}"
+            )
+        player_index = matches[0]
+        selected_indices.append(player_index)
+        assignments.append(Assignment(slot=slot.name, player=players[player_index]))
+
+    chosen = [players[index] for index in selected_indices]
+    lineup_covariance = 0.0
+    if covariance is not None:
+        lineup_covariance = float(
+            covariance[np.ix_(selected_indices, selected_indices)].sum()
+        )
+    minimum_scenario = None
+    if scenarios:
+        minimum_scenario = min(
+            sum(player.scenarios[scenario] for player in chosen)
+            for scenario in scenarios
+        )
+    return Lineup(
+        assignments=tuple(assignments),
+        salary=sum(player.salary for player in chosen),
+        projected_points=sum(player.projection for player in chosen),
+        ownership_sum=sum(player.ownership for player in chosen),
+        covariance=lineup_covariance,
+        minimum_scenario=minimum_scenario,
+        solver_objective=-float(result.fun),
+    )
+
+
+def optimize_lineups(
+    players: Sequence[Player],
+    ruleset: Ruleset,
+    config: OptimizationConfig = OptimizationConfig(),
+    covariance: Optional[np.ndarray] = None,
+) -> List[Lineup]:
+    """Generate one or more valid, overlap-constrained lineups."""
+    scenarios = _validate(players, ruleset, config, covariance)
+    lineups: List[Lineup] = []
+    previous: List[frozenset] = []
+
+    for lineup_number in range(1, config.lineup_count + 1):
+        built = _build_model(
+            players, ruleset, config, covariance, scenarios, previous
+        )
+        objective, integrality, bounds, constraints = built.model.arrays()
+        options = {"disp": False}
+        if config.time_limit is not None:
+            options["time_limit"] = float(config.time_limit)
+        if config.mip_gap is not None:
+            options["mip_rel_gap"] = float(config.mip_gap)
+        result = milp(
+            c=objective,
+            integrality=integrality,
+            bounds=bounds,
+            constraints=constraints,
+            options=options,
+        )
+        if result.x is None:
+            message = result.message or "no feasible solution"
+            raise OptimizationError(
+                f"lineup {lineup_number} could not be generated: {message}"
+            )
+        lineup = _lineup_from_solution(
+            result, built, players, ruleset, covariance, scenarios
+        )
+        lineups.append(lineup)
+        previous.append(lineup.player_ids)
+    return lineups

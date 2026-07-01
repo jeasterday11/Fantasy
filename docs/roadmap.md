@@ -1,6 +1,6 @@
 # Roadmap
 
-## Milestone 1: one honest vertical slice
+## Milestone 1: one honest vertical slice (implemented baseline)
 
 Choose one platform, one sport, and one contest style. Define salary-export,
 projection, result, payout, and lineup schemas. Implement a legality-only
@@ -8,6 +8,11 @@ solver and synthetic tests for every roster constraint.
 
 Exit condition: a historical slate can be replayed deterministically from an
 information cutoff, and the generated lineups validate against that slate.
+
+Current code implements CSV ingestion, three Classic roster templates,
+projection/tournament/robust objectives, NFL stack policies, overlap-controlled
+lineup generation, and solver tests. Historical result and payout ingestion
+remain for the full exit condition.
 
 ## Milestone 2: probabilistic baseline
 

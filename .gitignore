@@ -5,6 +5,7 @@
 *.feather
 data/raw/
 data/processed/
+!examples/*.csv
 
 # Model and generated artifacts
 *.pt

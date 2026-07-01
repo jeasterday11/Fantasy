@@ -1,11 +1,11 @@
 # Local solver
 
-This module will own legal candidate generation, risk-aware objectives,
-late-swap constraints, and portfolio selection.
+The working implementation now lives in `fantasy_optimizer/`. This directory
+retains design notes for later solver extensions.
 
-The primary zero-cost backend is SCIP through PySCIPOpt. It supports Apple
-Silicon and avoids tying the design to PuLP/CBC. Solver-independent domain
-objects should keep alternative backends possible.
+The current zero-cost backend is SciPy/HiGHS, which is installed on the target
+Mac and supports the mixed-integer baseline. Solver-independent domain objects
+keep SCIP or another backend possible after comparative benchmarks.
 
 Planned responsibilities:
 

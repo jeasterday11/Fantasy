@@ -1,7 +1,9 @@
-# Fantasy
+# Fantasy Optimizer
 
-A local-first, zero-subscription research platform for building and evaluating
-Daily Fantasy Sports (DFS) lineups on Apple Silicon.
+A runnable, local Daily Fantasy Sports lineup optimizer for NFL, NBA, and MLB
+DraftKings Classic slates. It uses SciPy's bundled HiGHS mixed-integer solver,
+so projection, covariance-aware tournament, and robust scenario modes run on an
+M-series Mac without a paid service.
 
 The goal is not merely to maximize projected fantasy points. The system is
 intended to model joint player outcomes, contest fields, payout structures, and
@@ -9,20 +11,105 @@ uncertainty, then select a portfolio of lineups whose risk matches the contest.
 No optimizer can guarantee profit or honestly call itself “the best” without
 leakage-free out-of-sample evidence.
 
-## Status
+## Run it
 
-This repository is an architecture scaffold. It intentionally contains no
-solver, training, scraping, or automated-entry code yet. The next milestone is
-an end-to-end, reproducible baseline for one platform, sport, and contest type.
+Python 3.9+ is required. Install the package and test dependency:
 
-## Decisions
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+Then, from this directory:
+
+```bash
+python3 -m fantasy_optimizer \
+  --players examples/nfl_players.csv \
+  --sport nfl \
+  --mode projection \
+  --lineups 3 \
+  --max-overlap 7 \
+  --nfl-qb-stack 1 \
+  --output lineups.csv
+```
+
+Tournament mode uses the covariance file and exact binary pair interactions:
+
+```bash
+python3 -m fantasy_optimizer \
+  --players examples/nfl_players.csv \
+  --covariance examples/nfl_covariance.csv \
+  --sport nfl \
+  --mode tournament \
+  --covariance-weight 0.15 \
+  --ownership-weight 5 \
+  --nfl-qb-stack 1 \
+  --nfl-bring-back 1 \
+  --forbid-dst-vs-offense \
+  --output tournament-lineups.csv
+```
+
+Robust mode maximizes the lowest lineup score across every `scenario_*` column:
+
+```bash
+python3 -m fantasy_optimizer \
+  --players examples/nfl_players.csv \
+  --sport nfl \
+  --mode robust \
+  --robust-mean-weight 0.05 \
+  --output robust-lineup.csv
+```
+
+Run the test suite with:
+
+```bash
+python3 -m pytest
+```
+
+## Player CSV
+
+Required columns:
+
+```text
+id,name,position,salary,team,opponent,projection
+```
+
+Optional columns are `ownership` and any number of consistently populated
+`scenario_*` columns. Position eligibility can use `/`, comma, pipe, or
+semicolon separators. Ownership accepts either `0.125` or `12.5%`.
+The standard DraftKings salary-export headers are also accepted; when no custom
+projection column exists, `AvgPointsPerGame` is used as a fallback baseline.
+
+Covariance accepts a sparse long-form CSV:
+
+```text
+player_id_a,player_id_b,covariance
+player-1,player-2,8.5
+```
+
+or a square matrix whose first column is `id` or `player_id`. Sparse files
+default unspecified pairs and variances to zero.
+
+## What works
+
+- Slot-aware NFL, NBA, and MLB Classic roster construction.
+- Salary cap, player uniqueness, and minimum-team constraints.
+- Multi-position NBA/MLB eligibility.
+- Projection maximization.
+- Exact covariance and ownership-adjusted tournament objectives.
+- Max-min robust optimization over user-provided scenarios.
+- Multiple lineups with maximum-overlap limits.
+- Optional NFL QB stacks, bring-backs, and DST/opposing-offense exclusions.
+- Square and sparse covariance formats.
+- Validated CSV input and detailed lineup CSV output.
+
+## Architecture decisions
 
 The original blueprint had the right modular instinct, but this foundation
 changes several implementation choices:
 
 | Area | Decision |
 | --- | --- |
-| Optimization | Use SCIP through PySCIPOpt as the primary free solver. It supports the mixed-integer models needed here and ships Apple Silicon wheels. Keep the model layer backend-neutral. |
+| Optimization | Use SciPy/HiGHS for the working baseline because it is already available locally. Keep the model layer isolated so SCIP can be benchmarked later. |
 | Tournament objective | Optimize simulated payout/utility when field and payout data are available. Covariance is a useful candidate-generation feature, not a substitute for expected ROI. |
 | Cash objective | Support scenario max-min and lower-tail risk such as CVaR. An unconstrained “absolute worst case” is usually too pessimistic. |
 | Joint outcomes | Generate conditional scenarios and estimate regularized covariance. Raw multi-season covariance confounds role, team, and game-environment changes. |
@@ -40,7 +127,7 @@ salary export + historical results + contest data + timestamped news
                               |
               projections + conditional joint scenarios
                               |
-            candidate lineup generation (SCIP/PySCIPOpt)
+             candidate lineup generation (SciPy/HiGHS MILP)
                               |
              field simulation + payout-aware evaluation
                               |
@@ -54,7 +141,10 @@ salary export + historical results + contest data + timestamped news
 ```text
 Fantasy/
 ├── cloud_training/   # Optional reproducible training jobs and exports
-├── local_solver/     # Candidate, robust-risk, and portfolio optimization
+├── fantasy_optimizer/ # Runnable Python package and CLI
+├── tests/            # Solver, ingestion, and integration tests
+├── examples/         # Immediately runnable synthetic NFL slate
+├── local_solver/     # Design notes for future solver extensions
 ├── nlp_edge/         # Structured news events; optional MLX inference
 ├── rulesets/         # Platform/game-style rules and strategy policy notes
 ├── docs/             # Architecture and staged delivery plan
