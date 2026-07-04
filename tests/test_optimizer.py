@@ -141,6 +141,33 @@ def test_player_specific_exposure_override():
     assert sum("a" in lineup.player_ids for lineup in lineups) == 1
 
 
+def test_locked_slot_and_excluded_player_are_enforced():
+    players = [
+        player("a", 10, team="A"),
+        player("b", 9, team="B"),
+        player("c", 8, team="B"),
+        player("d", 7, team="A"),
+    ]
+    config = OptimizationConfig(
+        locked_assignments={"S0": "c"},
+        excluded_player_ids=frozenset({"a"}),
+    )
+    lineup = optimize_lineups(players, small_ruleset(), config)[0]
+    assignments = {item.slot: item.player.player_id for item in lineup.assignments}
+    assert assignments["S0"] == "c"
+    assert "a" not in lineup.player_ids
+
+
+def test_invalid_locked_assignment_is_rejected():
+    players = [player("a", 10, team="A"), player("b", 9, team="B")]
+    with pytest.raises(ValueError, match="unknown slots"):
+        optimize_lineups(
+            players,
+            small_ruleset(),
+            OptimizationConfig(locked_assignments={"NOPE": "a"}),
+        )
+
+
 def test_example_nfl_input_generates_legal_stacked_lineup(tmp_path):
     players = load_players(ROOT / "examples" / "nfl_players.csv")
     covariance = load_covariance(

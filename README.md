@@ -215,6 +215,40 @@ target date enter training. The model:
 The resulting player CSV feeds directly into `fantasy-optimize` tournament or
 robust mode.
 
+## Apply live news and late swap
+
+Live changes use a structured, replayable event file:
+
+```text
+id,status,projection_multiplier,projection_delta,ownership_multiplier,event_time,note
+phi_qb,locked,1,0,1,2026-01-25T13:00:00-05:00,Game started
+phi_rb,out,1,0,1,2026-01-25T13:05:00-05:00,Inactive
+mia_wr2,limited,0.85,0,0.90,2026-01-25T13:10:00-05:00,Snap limit
+```
+
+Re-optimize an existing audit CSV:
+
+```bash
+python3 -m fantasy_optimizer.live_cli \
+  --players projected-players.csv \
+  --lineups lineup-audit.csv \
+  --updates examples/live_updates.csv \
+  --sport nfl \
+  --mode tournament \
+  --covariance-weight 0.05 \
+  --nfl-qb-stack 1 \
+  --nfl-bring-back 1 \
+  --output late-swap-lineups.csv \
+  --audit-output live-update-audit.csv \
+  --adjusted-players-output adjusted-players.csv
+```
+
+When installed, use `fantasy-late-swap`. A `locked` player already rostered is
+fixed in that exact slot. Locked players not present in a lineup are excluded
+because their games have started. `out` players are removed, while multipliers
+and deltas update both the mean projection and every scenario. Events are
+applied in file order and preserved in the audit output.
+
 ## Player CSV
 
 Required columns:
@@ -257,6 +291,7 @@ default unspecified pairs and variances to zero.
   regret.
 - Walk-forward hyperparameter selection with out-of-sample leaderboards.
 - Cutoff-safe residual projection calibration and joint scenario generation.
+- Auditable live updates and exact-slot late-swap optimization.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit

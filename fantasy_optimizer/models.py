@@ -57,6 +57,10 @@ class OptimizationConfig:
     forbid_dst_vs_offense: bool = False
     max_exposure: float = 1.0
     player_max_exposure: Dict[str, float] = field(default_factory=dict, compare=False)
+    locked_assignments: Dict[str, str] = field(default_factory=dict, compare=False)
+    excluded_player_ids: FrozenSet[str] = field(
+        default_factory=frozenset, compare=False
+    )
 
 
 @dataclass(frozen=True)

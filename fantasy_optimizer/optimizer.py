@@ -151,6 +151,36 @@ def _validate(
     }
     if invalid_exposures:
         raise ValueError("all player exposure limits must be between 0 and 1")
+    unknown_excluded = sorted(set(config.excluded_player_ids) - set(ids))
+    if unknown_excluded:
+        raise ValueError(
+            "excluded IDs reference unknown players: "
+            + ", ".join(unknown_excluded)
+        )
+    slot_by_name = {slot.name: slot for slot in ruleset.slots}
+    unknown_slots = sorted(set(config.locked_assignments) - set(slot_by_name))
+    if unknown_slots:
+        raise ValueError(
+            "locked assignments reference unknown slots: "
+            + ", ".join(unknown_slots)
+        )
+    locked_ids = list(config.locked_assignments.values())
+    unknown_locked = sorted(set(locked_ids) - set(ids))
+    if unknown_locked:
+        raise ValueError(
+            "locked assignments reference unknown players: "
+            + ", ".join(unknown_locked)
+        )
+    if len(locked_ids) != len(set(locked_ids)):
+        raise ValueError("a locked player cannot occupy multiple slots")
+    if set(locked_ids).intersection(config.excluded_player_ids):
+        raise ValueError("a player cannot be both locked and excluded")
+    players_by_id = {player.player_id: player for player in players}
+    for slot_name, player_id in config.locked_assignments.items():
+        if not slot_by_name[slot_name].accepts(players_by_id[player_id]):
+            raise ValueError(
+                f"locked player {player_id!r} is not eligible for slot {slot_name}"
+            )
     return scenarios
 
 
@@ -203,6 +233,30 @@ def _build_model(
             if candidate_index == player_index:
                 coefficients[variable] = -1.0
         model.add_constraint(coefficients, 0.0, 0.0)
+
+    player_index_by_id = {
+        player.player_id: index for index, player in enumerate(players)
+    }
+    slot_index_by_name = {
+        slot.name: index for index, slot in enumerate(ruleset.slots)
+    }
+    for slot_name, player_id in config.locked_assignments.items():
+        assignment_key = (
+            player_index_by_id[player_id],
+            slot_index_by_name[slot_name],
+        )
+        variable = assigned.get(assignment_key)
+        if variable is None:
+            raise OptimizationError(
+                f"locked player {player_id!r} cannot fill slot {slot_name}"
+            )
+        model.add_constraint({variable: 1.0}, 1.0, 1.0)
+    for player_id in config.excluded_player_ids:
+        model.add_constraint(
+            {selected[player_index_by_id[player_id]]: 1.0},
+            0.0,
+            0.0,
+        )
 
     model.add_constraint(
         {
