@@ -5,6 +5,25 @@ DraftKings Classic slates. It uses SciPy's bundled HiGHS mixed-integer solver,
 so projection, covariance-aware tournament, and robust scenario modes run on an
 M-series Mac without a paid service.
 
+## Local browser interface
+
+Install once, then launch the GUI:
+
+```bash
+python3 -m pip install -e ".[dev]"
+fantasy-gui
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765) if the browser does not
+open automatically. The interface covers salary/projection merging, slate
+validation, lineup generation and preview, audit/wide downloads, DraftKings
+entry-template export, and structured late swap.
+
+The server binds to localhost by default. Uploaded CSV content is processed in
+memory and temporary directories, is never submitted automatically, and is
+discarded when requests finish. Press `Ctrl-C` in the launching terminal to
+stop it.
+
 The goal is not merely to maximize projected fantasy points. The system is
 intended to model joint player outcomes, contest fields, payout structures, and
 uncertainty, then select a portfolio of lineups whose risk matches the contest.

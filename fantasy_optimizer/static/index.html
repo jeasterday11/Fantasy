@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Local browser interface for the Fantasy Optimizer">
+    <title>Fantasy Optimizer — Local Studio</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Fantasy Optimizer home">
+        <span class="brand-mark">F</span>
+        <span>
+          <strong>Fantasy Optimizer</strong>
+          <small>Local Studio</small>
+        </span>
+      </a>
+      <div class="privacy-pill">
+        <span class="pulse"></span>
+        Localhost only · data stays here
+      </div>
+    </header>
+
+    <div class="app-shell" id="top">
+      <aside class="sidebar">
+        <p class="eyebrow">Workflow</p>
+        <nav class="steps" aria-label="Workflow steps">
+          <a href="#prepare"><span>01</span><b>Prepare slate</b></a>
+          <a href="#optimize"><span>02</span><b>Build lineups</b></a>
+          <a href="#export"><span>03</span><b>Export entries</b></a>
+          <a href="#late-swap"><span>04</span><b>Late swap</b></a>
+        </nav>
+
+        <div class="workspace-card">
+          <p class="eyebrow">Session</p>
+          <div class="session-row">
+            <span>Player pool</span>
+            <b id="pool-state">Not loaded</b>
+          </div>
+          <div class="session-row">
+            <span>Lineups</span>
+            <b id="lineup-state">Not built</b>
+          </div>
+          <div class="session-row">
+            <span>Sport</span>
+            <b id="sport-state">NFL</b>
+          </div>
+          <p class="session-note">Files live in this browser session. Refreshing clears them.</p>
+        </div>
+      </aside>
+
+      <main>
+        <section class="hero">
+          <p class="eyebrow accent">Private local workspace</p>
+          <h1>From raw slate to<br><em>upload-ready lineups.</em></h1>
+          <p class="hero-copy">
+            Merge your data, prove the slate is feasible, optimize with the full
+            covariance-aware engine, and export—without sending a file anywhere.
+          </p>
+          <div class="hero-meta">
+            <span><b>40+</b> automated checks</span>
+            <span><b>3</b> sports</span>
+            <span><b>0</b> cloud uploads</span>
+          </div>
+        </section>
+
+        <section class="panel" id="prepare">
+          <div class="panel-heading">
+            <div class="step-number">01</div>
+            <div>
+              <p class="eyebrow">Data room</p>
+              <h2>Prepare your slate</h2>
+              <p>Pair the platform salary export with your projection source.</p>
+            </div>
+          </div>
+
+          <div class="control-row compact-row">
+            <label class="field">
+              <span>Sport</span>
+              <select id="sport">
+                <option value="nfl">NFL Classic</option>
+                <option value="nba">NBA Classic</option>
+                <option value="mlb">MLB Classic</option>
+              </select>
+            </label>
+            <label class="check-field">
+              <input id="allow-missing" type="checkbox">
+              <span>
+                <b>Allow missing projections</b>
+                <small>Falls back to salary-export FPPG</small>
+              </span>
+            </label>
+          </div>
+
+          <div class="upload-grid">
+            <label class="drop-card">
+              <input id="salary-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon">S</span>
+              <b>Salary export</b>
+              <small>DKSalaries.csv or normalized player CSV</small>
+              <span class="file-name" id="salary-name">Choose CSV</span>
+            </label>
+            <label class="drop-card">
+              <input id="projection-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon warm">P</span>
+              <b>Projection feed</b>
+              <small>ID/name, projection, optional ownership + scenarios</small>
+              <span class="file-name" id="projection-name">Choose CSV</span>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button class="button primary" id="prepare-button">Validate &amp; prepare</button>
+            <button class="button ghost" id="download-players" disabled>Download player pool</button>
+          </div>
+          <div class="result-box hidden" id="validation-result" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="optimize">
+          <div class="panel-heading">
+            <div class="step-number">02</div>
+            <div>
+              <p class="eyebrow">Lineup lab</p>
+              <h2>Build your portfolio</h2>
+              <p>Use the prepared pool above, or load an optimizer-ready player CSV.</p>
+            </div>
+          </div>
+
+          <label class="inline-upload">
+            <input id="optimizer-player-file" type="file" accept=".csv,text/csv">
+            <span>Optional: replace current player pool</span>
+            <b id="optimizer-player-name">No override selected</b>
+          </label>
+
+          <div class="control-grid">
+            <label class="field">
+              <span>Strategy</span>
+              <select id="mode">
+                <option value="projection">Projection</option>
+                <option value="tournament">Tournament · covariance</option>
+                <option value="robust">Robust · scenario floor</option>
+                <option value="cash">Cash · scenario floor</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Lineups</span>
+              <input id="lineup-count" type="number" value="1" min="1" max="150">
+            </label>
+            <label class="field">
+              <span>Maximum overlap</span>
+              <input id="max-overlap" type="number" placeholder="Automatic">
+            </label>
+            <label class="field">
+              <span>Max player exposure</span>
+              <input id="max-exposure" type="number" value="1" min="0" max="1" step="0.05">
+            </label>
+          </div>
+
+          <details class="advanced">
+            <summary>Strategy controls <span>Advanced</span></summary>
+            <div class="control-grid">
+              <label class="field">
+                <span>Covariance weight</span>
+                <input id="covariance-weight" type="number" value="0.05" step="0.01">
+              </label>
+              <label class="field">
+                <span>Ownership weight</span>
+                <input id="ownership-weight" type="number" value="0" step="0.5">
+              </label>
+              <label class="field">
+                <span>Robust mean weight</span>
+                <input id="robust-mean-weight" type="number" value="0.05" step="0.01">
+              </label>
+              <label class="field">
+                <span>Covariance shrinkage</span>
+                <input id="covariance-shrinkage" type="number" value="0.1" min="0" max="1" step="0.05">
+              </label>
+              <label class="field">
+                <span>NFL QB stack</span>
+                <input id="qb-stack" type="number" value="0" min="0" max="3">
+              </label>
+              <label class="field">
+                <span>NFL bring-back</span>
+                <input id="bring-back" type="number" value="0" min="0" max="3">
+              </label>
+              <label class="check-field full">
+                <input id="forbid-dst" type="checkbox">
+                <span>
+                  <b>Forbid DST against rostered offense</b>
+                  <small>Useful for NFL tournament portfolios</small>
+                </span>
+              </label>
+            </div>
+          </details>
+
+          <div class="action-row">
+            <button class="button primary" id="optimize-button">Generate lineups</button>
+            <button class="button ghost" id="download-audit" disabled>Download audit CSV</button>
+            <button class="button ghost" id="download-wide" disabled>Download wide CSV</button>
+          </div>
+          <div class="notice hidden" id="optimize-notice" aria-live="polite"></div>
+          <div class="lineup-results" id="lineup-results"></div>
+        </section>
+
+        <section class="panel split-panel" id="export">
+          <div>
+            <div class="panel-heading small-heading">
+              <div class="step-number">03</div>
+              <div>
+                <p class="eyebrow">Handoff</p>
+                <h2>Export entries</h2>
+                <p>Fill the exact template downloaded for your contest entries.</p>
+              </div>
+            </div>
+            <label class="drop-card horizontal">
+              <input id="entry-template-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon">E</span>
+              <span>
+                <b>Entry template</b>
+                <small id="entry-template-name">Choose DKEntries.csv</small>
+              </span>
+            </label>
+            <div class="action-row">
+              <button class="button primary" id="export-button">Create upload CSV</button>
+              <button class="button ghost" id="download-upload" disabled>Download upload</button>
+            </div>
+            <div class="notice hidden" id="export-notice" aria-live="polite"></div>
+          </div>
+          <div class="checklist">
+            <p class="eyebrow">Pre-upload check</p>
+            <ol>
+              <li><span>1</span>Entry rows equal generated lineups</li>
+              <li><span>2</span>Contest metadata stays untouched</li>
+              <li><span>3</span>Review the final CSV before uploading</li>
+            </ol>
+          </div>
+        </section>
+
+        <section class="panel" id="late-swap">
+          <div class="panel-heading">
+            <div class="step-number">04</div>
+            <div>
+              <p class="eyebrow">Live desk</p>
+              <h2>Run late swap</h2>
+              <p>Lock started slots, remove outs, and re-optimize everything still movable.</p>
+            </div>
+          </div>
+
+          <div class="upload-grid three-up">
+            <label class="drop-card">
+              <input id="swap-player-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon">P</span>
+              <b>Player pool</b>
+              <small id="swap-player-name">Uses current pool by default</small>
+            </label>
+            <label class="drop-card">
+              <input id="swap-lineup-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon warm">L</span>
+              <b>Existing lineups</b>
+              <small id="swap-lineup-name">Uses generated audit by default</small>
+            </label>
+            <label class="drop-card">
+              <input id="update-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon danger">!</span>
+              <b>Live updates</b>
+              <small id="update-name">Required structured event CSV</small>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button class="button primary" id="swap-button">Run late swap</button>
+            <button class="button ghost" id="download-swap" disabled>Download swapped lineups</button>
+            <button class="button ghost" id="download-update-audit" disabled>Download update audit</button>
+          </div>
+          <div class="notice hidden" id="swap-notice" aria-live="polite"></div>
+        </section>
+
+        <footer>
+          <span>Fantasy Optimizer Local Studio</span>
+          <span>Nothing is submitted automatically.</span>
+        </footer>
+      </main>
+    </div>
+
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

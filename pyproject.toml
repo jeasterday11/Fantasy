@@ -25,6 +25,10 @@ fantasy-project = "fantasy_optimizer.projection_cli:main"
 fantasy-late-swap = "fantasy_optimizer.live_cli:main"
 fantasy-prepare = "fantasy_optimizer.prepare_cli:main"
 fantasy-export-dk = "fantasy_optimizer.export_cli:main"
+fantasy-gui = "fantasy_optimizer.webapp:main"
+
+[tool.setuptools.package-data]
+fantasy_optimizer = ["static/*"]
 
 [tool.setuptools.packages.find]
 include = ["fantasy_optimizer*"]
