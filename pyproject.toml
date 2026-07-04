@@ -21,6 +21,7 @@ fantasy-optimize = "fantasy_optimizer.cli:main"
 fantasy-simulate = "fantasy_optimizer.simulation_cli:main"
 fantasy-backtest = "fantasy_optimizer.backtest_cli:main"
 fantasy-tune = "fantasy_optimizer.tuning_cli:main"
+fantasy-project = "fantasy_optimizer.projection_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["fantasy_optimizer*"]

@@ -182,6 +182,39 @@ The field seed for a slate is held constant across candidates, reducing noise
 in comparisons. Candidate grids have a safety cap to prevent accidental
 combinatorial explosions.
 
+## Calibrate projections and generate joint scenarios
+
+The projection layer treats an existing pre-lock projection as a baseline,
+learns historical residual corrections, calibrates uncertainty, and produces
+joint player outcomes:
+
+```bash
+python3 -m fantasy_optimizer.projection_cli \
+  --history-manifest examples/backtest_manifest.csv \
+  --slate examples/nfl_players.csv \
+  --target-date 2026-01-25 \
+  --features salary,ownership \
+  --ridge-alpha 10 \
+  --scenarios 250 \
+  --seed 42 \
+  --minimum-points -5 \
+  --output projected-players.csv \
+  --model-output projection-model.json
+```
+
+When installed, use `fantasy-project`. Only manifest rows strictly before the
+target date enter training. The model:
+
+- corrects baseline bias with regularized numeric and position effects;
+- partially pools position-level residual uncertainty toward the global level;
+- calibrates marginal intervals using empirical residual coverage;
+- learns shrunk same-team and opponent position-pair correlations;
+- repairs the correlation matrix to positive-semidefinite form;
+- emits reproducible joint `scenario_*` columns plus a versioned model artifact.
+
+The resulting player CSV feeds directly into `fantasy-optimize` tournament or
+robust mode.
+
 ## Player CSV
 
 Required columns:
@@ -223,6 +256,7 @@ default unspecified pairs and variances to zero.
 - Chronological historical backtesting with leakage boundaries and oracle
   regret.
 - Walk-forward hyperparameter selection with out-of-sample leaderboards.
+- Cutoff-safe residual projection calibration and joint scenario generation.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit
