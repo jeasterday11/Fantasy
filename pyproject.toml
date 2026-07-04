@@ -23,6 +23,8 @@ fantasy-backtest = "fantasy_optimizer.backtest_cli:main"
 fantasy-tune = "fantasy_optimizer.tuning_cli:main"
 fantasy-project = "fantasy_optimizer.projection_cli:main"
 fantasy-late-swap = "fantasy_optimizer.live_cli:main"
+fantasy-prepare = "fantasy_optimizer.prepare_cli:main"
+fantasy-export-dk = "fantasy_optimizer.export_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["fantasy_optimizer*"]

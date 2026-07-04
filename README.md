@@ -249,6 +249,63 @@ because their games have started. `out` players are removed, while multipliers
 and deltas update both the mean projection and every scenario. Events are
 applied in file order and preserved in the audit output.
 
+## Test with your own data
+
+Install the local package:
+
+```bash
+python3 -m pip install -e ".[dev]"
+python3 -m pytest
+```
+
+Merge your downloaded salary CSV with a projection feed. The feed needs an
+`id` (preferred) or `name`/`team`, plus a recognized projection column such as
+`projection`, `projected points`, `fpts`, or `median`. Ownership and
+`scenario_*` columns are optional:
+
+```bash
+fantasy-prepare \
+  --salaries ~/Downloads/DKSalaries.csv \
+  --projections /path/to/my-projections.csv \
+  --sport nfl \
+  --output my-slate.csv \
+  --report-output my-slate-validation.json
+```
+
+The command fails closed when salary-pool players lack projections. Use
+`--allow-missing` only if falling back to the salary export's FPPG is
+intentional. It also runs the actual solver to prove at least one legal lineup
+exists.
+
+Generate lineups:
+
+```bash
+fantasy-optimize \
+  --players my-slate.csv \
+  --sport nfl \
+  --mode projection \
+  --lineups 20 \
+  --max-overlap 7 \
+  --nfl-qb-stack 1 \
+  --output my-lineups.csv
+```
+
+Finally, download the entry-template CSV for those entries from DraftKings and
+fill it without disturbing its metadata columns:
+
+```bash
+fantasy-export-dk \
+  --players my-slate.csv \
+  --lineups my-lineups.csv \
+  --sport nfl \
+  --entry-template ~/Downloads/DKEntries.csv \
+  --output draftkings-upload.csv
+```
+
+The template must contain exactly as many entry rows as generated lineups.
+Inspect the finished CSV before uploading; platform rules and templates can
+change.
+
 ## Player CSV
 
 Required columns:
@@ -292,6 +349,8 @@ default unspecified pairs and variances to zero.
 - Walk-forward hyperparameter selection with out-of-sample leaderboards.
 - Cutoff-safe residual projection calibration and joint scenario generation.
 - Auditable live updates and exact-slot late-swap optimization.
+- Salary/projection feed merging, feasibility validation, and template-based
+  DraftKings export.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit

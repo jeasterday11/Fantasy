@@ -12,6 +12,12 @@ from .projection import (
 )
 from .rules import get_ruleset
 from .simulation import PayoutBand, evaluate_contest, sample_field_lineups
+from .slate import (
+    SlateValidation,
+    merge_projection_feed,
+    validate_player_pool,
+    write_draftkings_upload,
+)
 from .tuning import TuningResult, build_candidate_grid, walk_forward_tune
 
 __all__ = [
@@ -26,6 +32,7 @@ __all__ = [
     "ProjectionModel",
     "Ruleset",
     "Slot",
+    "SlateValidation",
     "TuningResult",
     "apply_player_updates",
     "build_candidate_grid",
@@ -34,11 +41,14 @@ __all__ = [
     "generate_scenarios",
     "load_projection_model",
     "late_swap_lineups",
+    "merge_projection_feed",
     "get_ruleset",
     "optimize_lineups",
     "run_backtest",
     "sample_field_lineups",
+    "validate_player_pool",
     "walk_forward_tune",
+    "write_draftkings_upload",
 ]
 
 __version__ = "0.1.0"
