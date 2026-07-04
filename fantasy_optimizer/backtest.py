@@ -211,6 +211,7 @@ def run_backtest(
     forbid_dst_vs_offense: bool = False,
     covariance_shrinkage: float = 0.1,
     seed: int = 0,
+    field_lineups_by_slate: Optional[Mapping[str, Sequence]] = None,
 ) -> BacktestResult:
     if not manifest:
         raise ValueError("at least one historical slate is required")
@@ -248,17 +249,23 @@ def run_backtest(
             config=optimization_config,
             covariance=covariance,
         )
-        field_lineups = sample_field_lineups(
-            players,
-            ruleset,
-            opponents,
-            seed=seed + slate_index,
-            min_salary=field_min_salary,
-            ownership_power=ownership_power,
-            stack_rate=stack_rate,
-            bring_back_rate=bring_back_rate,
-            forbid_dst_vs_offense=forbid_dst_vs_offense,
-        )
+        if (
+            field_lineups_by_slate is not None
+            and entry.slate_id in field_lineups_by_slate
+        ):
+            field_lineups = list(field_lineups_by_slate[entry.slate_id])
+        else:
+            field_lineups = sample_field_lineups(
+                players,
+                ruleset,
+                opponents,
+                seed=seed + slate_index,
+                min_salary=field_min_salary,
+                ownership_power=ownership_power,
+                stack_rate=stack_rate,
+                bring_back_rate=bring_back_rate,
+                forbid_dst_vs_offense=forbid_dst_vs_offense,
+            )
         user_scores, payouts, ranks = _realized_payouts(
             user_lineups, field_lineups, actuals, payout_bands
         )

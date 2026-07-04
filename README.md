@@ -146,6 +146,42 @@ and introduced only after the optimizer and simulated field have committed
 their lineups. The report includes MAE, RMSE, bias, empirical CRPS, interval
 coverage, realized ROI, and regret versus a post-result oracle lineup.
 
+## Tune on walk-forward holdouts
+
+Grid-searching all historical results and reporting the winner is overfitting.
+The tuner instead selects a candidate from past slates and freezes it before
+scoring the next chronological holdout:
+
+```bash
+python3 -m fantasy_optimizer.tuning_cli \
+  --manifest examples/backtest_manifest.csv \
+  --payouts examples/payouts.csv \
+  --sport nfl \
+  --entry-fee 5 \
+  --opponents 100 \
+  --modes projection,tournament,robust \
+  --covariance-weights 0.01,0.05 \
+  --ownership-weights 0,2 \
+  --robust-mean-weights 0,0.05 \
+  --nfl-qb-stacks 0,1 \
+  --nfl-bring-backs 0,1 \
+  --min-train-slates 1 \
+  --selection-metric risk_adjusted \
+  --risk-aversion 0.5
+```
+
+When installed, use `fantasy-tune`. It writes:
+
+- `tuning-folds.csv`: the candidate chosen from each past-only training window
+  and its subsequent holdout result;
+- `tuning-leaderboard.csv`: every candidate's out-of-sample comparison;
+- `recommended-config.csv`: settings selected using all available history for
+  the next unseen slate.
+
+The field seed for a slate is held constant across candidates, reducing noise
+in comparisons. Candidate grids have a safety cap to prevent accidental
+combinatorial explosions.
+
 ## Player CSV
 
 Required columns:
@@ -186,6 +222,7 @@ default unspecified pairs and variances to zero.
 - Payout-aware field simulation with tie and duplication handling.
 - Chronological historical backtesting with leakage boundaries and oracle
   regret.
+- Walk-forward hyperparameter selection with out-of-sample leaderboards.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
 limit and 1% relative optimality gap keep local runs bounded; if the time limit
