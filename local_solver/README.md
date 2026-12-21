@@ -9,7 +9,7 @@ keep SCIP or another backend possible after comparative benchmarks.
 
 Planned responsibilities:
 
-- slot-based roster assignment and salary/platform constraints;
+- slot-based roster assignment and platform constraints;
 - exact binary interaction linearization for sparse covariance terms;
 - projection, tournament-surrogate, scenario-floor, and lower-tail modes;
 - ownership, stacking, exposure, overlap, and late-swap policies;

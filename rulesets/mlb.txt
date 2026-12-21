@@ -3,7 +3,7 @@ MLB RULESET PLANNING NOTE
 
 SCOPE
 - Initial target example: DraftKings MLB Classic.
-- Verify every slate against its salary export and current contest rules.
+- Verify every slate against its player pool and current contest rules.
 
 TYPICAL CLASSIC SLOTS
 - P, P
@@ -13,7 +13,6 @@ TYPICAL CLASSIC SLOTS
 - 3B
 - SS
 - OF, OF, OF
-- Salary cap: 50,000
 
 The previous one-pitcher/nine-player layout was not DraftKings MLB Classic.
 Multi-position eligibility and any current team-count/stack limits must come

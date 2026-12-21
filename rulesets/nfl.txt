@@ -3,7 +3,7 @@ NFL RULESET PLANNING NOTE
 
 SCOPE
 - Initial target example: DraftKings NFL Classic.
-- Verify every slate against its salary export and current contest rules.
+- Verify every slate against its player pool and current contest rules.
 
 TYPICAL CLASSIC SLOTS
 - QB
@@ -12,7 +12,6 @@ TYPICAL CLASSIC SLOTS
 - TE
 - FLEX (RB/WR/TE)
 - DST
-- Salary cap: 50,000
 
 MODEL-SPECIFIC INPUTS
 - Passing, rushing, receiving, touchdown, turnover, and DST outcome scenarios.

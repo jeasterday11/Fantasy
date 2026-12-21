@@ -1,4 +1,4 @@
-"""Command-line interface for salary/projection merging and validation."""
+"""Command-line interface for player/projection merging and validation."""
 
 import argparse
 import sys
@@ -16,9 +16,9 @@ from .slate import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fantasy-prepare",
-        description="Merge a salary export with projections and validate the slate.",
+        description="Merge a player pool with projections and validate the slate.",
     )
-    parser.add_argument("--salaries", type=Path, required=True)
+    parser.add_argument("--players", type=Path, required=True)
     parser.add_argument("--projections", type=Path, required=True)
     parser.add_argument("--sport", choices=("nfl", "nba", "mlb"), required=True)
     parser.add_argument("--allow-missing", action="store_true")
@@ -35,7 +35,7 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         merged, validation = prepare_player_pool(
-            args.salaries,
+            args.players,
             args.projections,
             get_ruleset(args.sport),
             allow_missing=args.allow_missing,
@@ -47,7 +47,7 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     print(
-        f"Matched {merged.matched_count}/{len(merged.players)} salary players; "
+        f"Matched {merged.matched_count}/{len(merged.players)} players; "
         f"{len(merged.extra_feed_ids)} extra feed row(s)"
     )
     print(

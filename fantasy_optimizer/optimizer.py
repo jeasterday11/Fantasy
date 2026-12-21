@@ -258,15 +258,6 @@ def _build_model(
             0.0,
         )
 
-    model.add_constraint(
-        {
-            selected[index]: float(player.salary)
-            for index, player in enumerate(players)
-        },
-        float(ruleset.min_salary),
-        float(ruleset.salary_cap),
-    )
-
     teams = sorted({player.team for player in players})
     if ruleset.min_teams:
         team_used = {
@@ -499,7 +490,6 @@ def _lineup_from_solution(
         )
     return Lineup(
         assignments=tuple(assignments),
-        salary=sum(player.salary for player in chosen),
         projected_points=sum(player.projection for player in chosen),
         ownership_sum=sum(player.ownership for player in chosen),
         covariance=lineup_covariance,

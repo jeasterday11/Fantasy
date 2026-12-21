@@ -19,7 +19,6 @@ def make_player(player_id, projection, team):
         player_id=player_id,
         name=player_id,
         positions=frozenset({"X"}),
-        salary=1,
         team=team,
         opponent="Z",
         projection=projection,
@@ -73,7 +72,6 @@ def test_late_swap_preserves_locked_slot_and_excludes_unrostered_starts():
             Slot("S0", frozenset({"X"})),
             Slot("S1", frozenset({"X"})),
         ),
-        salary_cap=100,
         min_teams=1,
     )
     result = late_swap_lineups(

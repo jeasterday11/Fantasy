@@ -11,8 +11,8 @@ high-projection lineup as the final product.
 ### 1. Ingestion and validation
 
 Inputs carry source, event time, ingestion time, slate identifier, and schema
-version. The salary export supplies the authoritative player pool, eligibility,
-teams, games, salaries, and roster slots. Invalid or stale inputs fail closed.
+version. The player-pool export supplies authoritative identity, eligibility,
+teams, games, and roster slots. Invalid or stale inputs fail closed.
 
 Historical training rows must be reconstructable using only information that
 was available at the simulated lock time. Closing ownership, confirmed lineups,
@@ -36,7 +36,7 @@ must be symmetric and regularized.
 
 The canonical decision variables assign players to actual roster slots, not
 just positions. This handles multi-position eligibility without double
-counting. Hard constraints include salary, uniqueness, slate eligibility, and
+counting. Hard constraints include uniqueness, slate eligibility, and
 the ruleset loaded for the contest.
 
 The implemented solver is SciPy's HiGHS MILP backend. For binary player

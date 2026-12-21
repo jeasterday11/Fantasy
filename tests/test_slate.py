@@ -25,7 +25,6 @@ def player(player_id, name, team, projection=1):
         player_id=player_id,
         name=name,
         positions=frozenset({"X"}),
-        salary=1,
         team=team,
         opponent="Z",
         projection=projection,
@@ -33,31 +32,31 @@ def player(player_id, name, team, projection=1):
 
 
 def test_projection_feed_merges_by_id_then_name_and_team():
-    salaries = [player("1", "Alpha", "A"), player("2", "Beta", "B")]
+    pool = [player("1", "Alpha", "A"), player("2", "Beta", "B")]
     feed = [
         ProjectionFeedRow("1", "", "", 20, 0.2, {"scenario_1": 18}),
         ProjectionFeedRow("", "Beta", "B", 15, 0.1, {"scenario_1": 14}),
     ]
-    merged = merge_projection_feed(salaries, feed)
+    merged = merge_projection_feed(pool, feed)
     assert [item.projection for item in merged.players] == [20, 15]
     assert [item.ownership for item in merged.players] == [0.2, 0.1]
     assert merged.matched_count == 2
 
 
 def test_unique_name_fallback_works_without_feed_team():
-    salaries = [player("salary-id", "Alpha Player", "A")]
+    pool = [player("pool-id", "Alpha Player", "A")]
     feed = [ProjectionFeedRow("", "Alpha Player", "", 20, 0.2, {})]
-    merged = merge_projection_feed(salaries, feed)
+    merged = merge_projection_feed(pool, feed)
     assert merged.players[0].projection == 20
 
 
 def test_projection_feed_missing_players_fails_closed():
-    salaries = [player("1", "Alpha", "A"), player("2", "Beta", "B")]
+    pool = [player("1", "Alpha", "A"), player("2", "Beta", "B")]
     feed = [ProjectionFeedRow("1", "", "", 20, None, {})]
-    with pytest.raises(ValueError, match="missing salary-pool players"):
-        merge_projection_feed(salaries, feed)
-    merged = merge_projection_feed(salaries, feed, allow_missing=True)
-    assert merged.missing_salary_ids == ("2",)
+    with pytest.raises(ValueError, match="missing player-pool players"):
+        merge_projection_feed(pool, feed)
+    merged = merge_projection_feed(pool, feed, allow_missing=True)
+    assert merged.missing_player_ids == ("2",)
     assert merged.players[1].projection == 1
 
 
@@ -68,7 +67,6 @@ def test_slate_validation_checks_actual_solver_feasibility(tmp_path):
             Slot("S1", frozenset({"X"})),
             Slot("S2", frozenset({"X"})),
         ),
-        salary_cap=10,
         min_teams=1,
     )
     validation = validate_player_pool(
@@ -82,11 +80,11 @@ def test_slate_validation_checks_actual_solver_feasibility(tmp_path):
 
 
 def test_prepare_accepts_separate_projection_feed(tmp_path):
-    salary_path = tmp_path / "salary.csv"
-    salary_path.write_text(
-        "id,name,position,salary,team,opponent,projection\n"
-        "1,Alpha,X,1,A,B,2\n"
-        "2,Beta,X,1,B,A,3\n"
+    player_path = tmp_path / "players.csv"
+    player_path.write_text(
+        "id,name,position,team,opponent,projection\n"
+        "1,Alpha,X,A,B,2\n"
+        "2,Beta,X,B,A,3\n"
     )
     feed_path = tmp_path / "feed.csv"
     feed_path.write_text(
@@ -97,11 +95,10 @@ def test_prepare_accepts_separate_projection_feed(tmp_path):
     ruleset = Ruleset(
         name="test",
         slots=(Slot("S", frozenset({"X"})),),
-        salary_cap=10,
         min_teams=1,
     )
     merged, validation = prepare_player_pool(
-        salary_path, feed_path, ruleset
+        player_path, feed_path, ruleset
     )
     assert validation.feasible
     assert [item.projection for item in merged.players] == [10, 11]

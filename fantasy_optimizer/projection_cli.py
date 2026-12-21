@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target-date", type=date.fromisoformat, required=True)
     parser.add_argument(
         "--features",
-        default="salary",
+        default="projection",
         help="comma-separated numeric residual-model features",
     )
     parser.add_argument("--ridge-alpha", type=float, default=10.0)

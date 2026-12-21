@@ -9,7 +9,6 @@ class Player:
     player_id: str
     name: str
     positions: FrozenSet[str]
-    salary: int
     team: str
     opponent: str
     projection: float
@@ -32,8 +31,6 @@ class Slot:
 class Ruleset:
     name: str
     slots: Tuple[Slot, ...]
-    salary_cap: int = 50_000
-    min_salary: int = 0
     min_teams: int = 2
     max_from_team: Optional[int] = None
 
@@ -72,7 +69,6 @@ class Assignment:
 @dataclass(frozen=True)
 class Lineup:
     assignments: Tuple[Assignment, ...]
-    salary: int
     projected_points: float
     ownership_sum: float
     covariance: float

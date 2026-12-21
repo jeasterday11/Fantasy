@@ -2,7 +2,7 @@
 
 ## Milestone 1: one honest vertical slice (implemented baseline)
 
-Choose one platform, one sport, and one contest style. Define salary-export,
+Choose one platform, one sport, and one contest style. Define player-pool,
 projection, result, payout, and lineup schemas. Implement a legality-only
 solver and synthetic tests for every roster constraint.
 

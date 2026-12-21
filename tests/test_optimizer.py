@@ -18,14 +18,12 @@ def player(
     projection,
     *,
     team="A",
-    salary=1,
     scenarios=None,
 ):
     return Player(
         player_id=player_id,
         name=player_id,
         positions=frozenset({"X"}),
-        salary=salary,
         team=team,
         opponent="B" if team == "A" else "A",
         projection=projection,
@@ -39,7 +37,6 @@ def small_ruleset(slots=2):
         slots=tuple(
             Slot(f"S{index}", frozenset({"X"})) for index in range(slots)
         ),
-        salary_cap=100,
         min_teams=1,
     )
 
@@ -188,7 +185,6 @@ def test_example_nfl_input_generates_legal_stacked_lineup(tmp_path):
     assert len(lineups) == 2
     for lineup in lineups:
         assert len(lineup.player_ids) == 9
-        assert lineup.salary <= 50_000
         assert len({player.team for player in lineup.players}) >= 2
         quarterback = next(
             player for player in lineup.players if "QB" in player.positions
@@ -207,17 +203,6 @@ def test_example_nfl_input_generates_legal_stacked_lineup(tmp_path):
     output = tmp_path / "lineups.csv"
     write_lineups(output, lineups)
     assert output.read_text().count("\n") == 19
-
-
-def test_infeasible_salary_cap_has_clear_error():
-    ruleset = Ruleset(
-        name="impossible",
-        slots=(Slot("S", frozenset({"X"})),),
-        salary_cap=0,
-        min_teams=1,
-    )
-    with pytest.raises(OptimizationError, match="could not be generated"):
-        optimize_lineups([player("a", 1, salary=1)], ruleset)
 
 
 @pytest.mark.parametrize(
@@ -252,7 +237,6 @@ def test_builtin_rulesets_assign_every_slot_legally(sport, positions):
             player_id=f"{position}-{index}",
             name=f"{position}-{index}",
             positions=frozenset({position}),
-            salary=4_000,
             team="A" if index % 2 else "B",
             opponent="B" if index % 2 else "A",
             projection=30 - index,

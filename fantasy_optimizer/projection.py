@@ -56,7 +56,6 @@ def _position_key(player: Player) -> str:
 
 def _feature_value(player: Player, name: str) -> Optional[float]:
     builtins = {
-        "salary": float(player.salary),
         "projection": float(player.projection),
         "ownership": float(player.ownership),
     }
@@ -79,7 +78,7 @@ def load_feature_rows(
     extra_names = [
         name
         for name in feature_names
-        if name not in {"salary", "projection", "ownership"}
+        if name not in {"projection", "ownership"}
     ]
     if not extra_names:
         return result
@@ -194,7 +193,7 @@ def _relationship(left: Player, right: Player) -> Optional[str]:
 
 def fit_projection_model(
     observations: Sequence[ProjectionObservation],
-    feature_names: Sequence[str] = ("salary",),
+    feature_names: Sequence[str] = ("projection",),
     *,
     ridge_alpha: float = 10.0,
     variance_prior: float = 20.0,
@@ -409,7 +408,6 @@ def write_projected_players(
         "id",
         "name",
         "position",
-        "salary",
         "team",
         "opponent",
         "projection",
@@ -426,7 +424,6 @@ def write_projected_players(
                     "id": player.player_id,
                     "name": player.name,
                     "position": "/".join(sorted(player.positions)),
-                    "salary": player.salary,
                     "team": player.team,
                     "opponent": player.opponent,
                     "projection": projected.means[player_index],

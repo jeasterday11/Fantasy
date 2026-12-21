@@ -33,7 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="number of simulated opposing entries",
     )
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--field-min-salary", type=int, default=0)
     parser.add_argument("--ownership-power", type=float, default=1.0)
     parser.add_argument("--stack-rate", type=float, default=0.0)
     parser.add_argument("--bring-back-rate", type=float, default=0.0)
@@ -65,7 +64,6 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
             ruleset,
             args.opponents,
             seed=args.seed,
-            min_salary=args.field_min_salary,
             ownership_power=args.ownership_power,
             stack_rate=args.stack_rate,
             bring_back_rate=args.bring_back_rate,

@@ -33,6 +33,9 @@
           <a href="#optimize"><span>02</span><b>Build lineups</b></a>
           <a href="#export"><span>03</span><b>Export entries</b></a>
           <a href="#late-swap"><span>04</span><b>Late swap</b></a>
+          <a href="#league-sync"><span>05</span><b>Connected leagues</b></a>
+          <a href="#draft-room"><span>06</span><b>Draft room</b></a>
+          <a href="#trade-analyzer"><span>07</span><b>Trade analyzer</b></a>
         </nav>
 
         <div class="workspace-card">
@@ -48,6 +51,10 @@
           <div class="session-row">
             <span>Sport</span>
             <b id="sport-state">NFL</b>
+          </div>
+          <div class="session-row">
+            <span>League</span>
+            <b id="league-state">Not linked</b>
           </div>
           <p class="session-note">Files live in this browser session. Refreshing clears them.</p>
         </div>
@@ -74,7 +81,7 @@
             <div>
               <p class="eyebrow">Data room</p>
               <h2>Prepare your slate</h2>
-              <p>Pair the platform salary export with your projection source.</p>
+              <p>Pair your player pool with its projection source.</p>
             </div>
           </div>
 
@@ -91,18 +98,18 @@
               <input id="allow-missing" type="checkbox">
               <span>
                 <b>Allow missing projections</b>
-                <small>Falls back to salary-export FPPG</small>
+                <small>Falls back to the player-pool projection</small>
               </span>
             </label>
           </div>
 
           <div class="upload-grid">
             <label class="drop-card">
-              <input id="salary-file" type="file" accept=".csv,text/csv">
-              <span class="file-icon">S</span>
-              <b>Salary export</b>
-              <small>DKSalaries.csv or normalized player CSV</small>
-              <span class="file-name" id="salary-name">Choose CSV</span>
+              <input id="player-pool-file" type="file" accept=".csv,text/csv">
+              <span class="file-icon">R</span>
+              <b>Player pool</b>
+              <small>Normalized player CSV; no cost column required</small>
+              <span class="file-name" id="player-pool-name">Choose CSV</span>
             </label>
             <label class="drop-card">
               <input id="projection-file" type="file" accept=".csv,text/csv">
@@ -277,6 +284,361 @@
             <button class="button ghost" id="download-update-audit" disabled>Download update audit</button>
           </div>
           <div class="notice hidden" id="swap-notice" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="league-sync">
+          <div class="panel-heading">
+            <div class="step-number">05</div>
+            <div>
+              <p class="eyebrow">League connections</p>
+              <h2>Match your real league settings</h2>
+              <p>
+                Connect read-only league details, switch between leagues, and
+                apply scoring, team count, draft order, and roster requirements.
+              </p>
+            </div>
+          </div>
+
+          <div class="connection-topline">
+            <label class="field">
+              <span>Fantasy provider</span>
+              <select id="league-provider">
+                <option value="sleeper">Sleeper</option>
+                <option value="espn">ESPN Fantasy</option>
+                <option value="yahoo">Yahoo Fantasy Sports</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Connected league</span>
+              <select id="connected-league" disabled>
+                <option value="">Connect a provider first</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="provider-fields" id="sleeper-fields">
+            <label class="field">
+              <span>Sleeper username</span>
+              <input id="sleeper-username" type="text" autocomplete="username" placeholder="Your Sleeper username">
+            </label>
+            <label class="field">
+              <span>Latest NFL season</span>
+              <input id="sleeper-season" type="number" value="2026" min="2000" max="2027">
+            </label>
+            <p class="provider-help">
+              Sleeper data is read-only and needs no password. The connector also
+              includes prior-season leagues that have not yet been renewed.
+            </p>
+          </div>
+
+          <div class="provider-fields hidden" id="espn-fields">
+            <label class="field">
+              <span>ESPN league IDs</span>
+              <input id="espn-league-id" type="text" placeholder="123456, 987654">
+            </label>
+            <label class="field">
+              <span>NFL season</span>
+              <input id="espn-season" type="number" value="2026" min="2000" max="2027">
+            </label>
+            <label class="field">
+              <span>Your team ID · optional</span>
+              <input id="espn-team-id" type="number" min="1" placeholder="Used to find draft slot">
+            </label>
+            <label class="field">
+              <span>ESPN_S2 cookie · private leagues</span>
+              <input id="espn-s2" type="password" autocomplete="new-password" placeholder="Not your ESPN password">
+            </label>
+            <label class="field">
+              <span>SWID cookie · private leagues</span>
+              <input id="espn-swid" type="password" autocomplete="new-password" placeholder="{XXXXXXXX-XXXX-...}">
+            </label>
+            <p class="provider-help">
+              ESPN has no supported public Fantasy API. Public leagues need only
+              IDs; private leagues use browser session cookies, never your password.
+              Enter every league ID you use, separated by commas.
+            </p>
+          </div>
+
+          <div class="provider-fields hidden" id="yahoo-fields">
+            <label class="field">
+              <span>Yahoo OAuth access token</span>
+              <input id="yahoo-access-token" type="password" autocomplete="new-password" placeholder="OAuth bearer token">
+            </label>
+            <label class="field">
+              <span>Latest NFL season</span>
+              <input id="yahoo-season" type="number" value="2026" min="2000" max="2027">
+            </label>
+            <p class="provider-help">
+              Yahoo requires an approved Fantasy Sports API application and OAuth.
+              Password login is intentionally unsupported. Current and unrenewed
+              prior-season leagues are included automatically.
+            </p>
+          </div>
+
+          <div class="action-row">
+            <button class="button primary" id="league-connect-button">Find my Sleeper leagues</button>
+            <button class="button ghost" id="league-apply-button" disabled>Apply selected settings</button>
+          </div>
+          <div class="notice hidden" id="league-notice" aria-live="polite"></div>
+
+          <div class="league-profile hidden" id="league-profile">
+            <div>
+              <small>Provider</small>
+              <b id="profile-provider">—</b>
+            </div>
+            <div>
+              <small>Teams</small>
+              <b id="profile-teams">—</b>
+            </div>
+            <div>
+              <small>Scoring</small>
+              <b id="profile-scoring">—</b>
+            </div>
+            <div>
+              <small>Draft</small>
+              <b id="profile-draft">—</b>
+            </div>
+            <div class="profile-roster">
+              <small>Roster</small>
+              <b id="profile-roster">—</b>
+            </div>
+          </div>
+          <p class="credential-note">
+            Connection secrets are sent only to this localhost server for the
+            current request. They are not saved to disk, browser storage, or the league profile.
+          </p>
+        </section>
+
+        <section class="panel draft-panel" id="draft-room">
+          <div class="panel-heading">
+            <div class="step-number">06</div>
+            <div>
+              <p class="eyebrow">Season-long war room</p>
+              <h2>Draft with today’s player data</h2>
+              <p>
+                Set your format and slot. The board combines current NFL player
+                status with recent production, replacement value, roster need,
+                and who may vanish before your next turn.
+              </p>
+            </div>
+          </div>
+
+          <div class="draft-controls">
+            <label class="field">
+              <span>Scoring</span>
+              <select id="draft-scoring">
+                <option value="half_ppr">Half PPR</option>
+                <option value="ppr">Full PPR</option>
+                <option value="standard">Standard</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Draft type</span>
+              <select id="draft-type">
+                <option value="snake">Snake</option>
+                <option value="linear">Linear</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>League teams</span>
+              <input id="draft-league-size" type="number" value="12" min="4" max="20">
+            </label>
+            <label class="field">
+              <span>Your draft slot</span>
+              <input id="draft-slot" type="number" value="1" min="1" max="12">
+            </label>
+            <label class="field">
+              <span>Current overall pick</span>
+              <input id="draft-current-pick" type="number" value="1" min="1" max="400">
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button class="button primary" id="draft-load-button">Load today’s NFL board</button>
+            <button class="button ghost" id="draft-sync-button" disabled>Sync league draft</button>
+            <button class="button auto-pick" id="draft-auto-button" disabled>Auto-pick best</button>
+            <button class="button ghost" id="draft-sim-button" disabled>Sim to my pick</button>
+            <button class="button ghost" id="draft-refresh-button" disabled>Force data refresh</button>
+            <button class="button ghost" id="draft-undo-button" disabled>Undo last pick</button>
+            <button class="button ghost" id="draft-reset-button" disabled>Reset draft</button>
+          </div>
+          <div class="notice hidden" id="draft-notice" aria-live="polite"></div>
+
+          <div class="draft-summary hidden" id="draft-summary">
+            <div><small>Round</small><b id="draft-round">—</b></div>
+            <div><small>On the clock</small><b id="draft-on-clock">—</b></div>
+            <div><small>Your next picks</small><b id="draft-next-picks">—</b></div>
+            <div><small>Board</small><b id="draft-as-of">—</b></div>
+          </div>
+
+          <div class="draft-grid-section hidden" id="draft-grid-wrap">
+            <div class="draft-grid-heading">
+              <div>
+                <p class="eyebrow">Draft board</p>
+                <h3>League pick grid</h3>
+              </div>
+              <label class="field team-view-field">
+                <span>Inspect team</span>
+                <select id="draft-team-view"></select>
+              </label>
+            </div>
+            <div class="draft-grid-scroll">
+              <div class="draft-grid" id="draft-grid"></div>
+            </div>
+            <div class="team-roster-inspector" id="draft-team-roster"></div>
+          </div>
+
+          <div class="my-roster hidden" id="draft-roster-wrap">
+            <div>
+              <p class="eyebrow">Your roster</p>
+              <div class="roster-chips" id="draft-roster"></div>
+            </div>
+            <div>
+              <p class="eyebrow">Recent picks</p>
+              <div class="recent-picks" id="draft-pick-history"></div>
+            </div>
+          </div>
+
+          <div class="draft-workspace hidden" id="draft-workspace">
+            <div>
+              <div class="draft-column-heading">
+                <div>
+                  <p class="eyebrow accent">Best available now</p>
+                  <h3>Recommendations</h3>
+                </div>
+                <span id="draft-pick-context"></span>
+              </div>
+              <div class="recommendation-list" id="draft-recommendations"></div>
+            </div>
+
+            <div>
+              <div class="draft-column-heading">
+                <div>
+                  <p class="eyebrow">All available players</p>
+                  <h3>Live board</h3>
+                </div>
+                <span id="draft-player-count"></span>
+              </div>
+              <div class="board-filters">
+                <input id="draft-search" type="search" placeholder="Search player or team">
+                <select id="draft-position" aria-label="Filter draft board by position">
+                  <option value="">All positions</option>
+                  <option value="QB">QB</option>
+                  <option value="RB">RB</option>
+                  <option value="WR">WR</option>
+                  <option value="TE">TE</option>
+                  <option value="K">K</option>
+                  <option value="DEF">DEF</option>
+                </select>
+              </div>
+              <div class="draft-table-wrap">
+                <table class="draft-table">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Player</th>
+                      <th>Pos</th>
+                      <th>Proj</th>
+                      <th>VOR</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="draft-board-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <p class="model-note hidden" id="draft-model-note">
+            Rankings and next-pick availability are model estimates—not guaranteed
+            outcomes or market ADP. The engine combines current league rosters,
+            opponent needs, pick distance, tier cliffs, scoring, recent nflverse
+            seasons, depth-chart position, and injury signals.
+          </p>
+        </section>
+
+        <section class="panel" id="trade-analyzer">
+          <div class="panel-heading">
+            <div class="step-number">07</div>
+            <div>
+              <p class="eyebrow">Trade desk</p>
+              <h2>Find realistic win-win trades</h2>
+              <p>
+                Compare market value, starting-roster impact, positional need,
+                scarcity, open roster spots, waiver replacements, required cuts,
+                age, injury/role risk, and consolidation premiums.
+              </p>
+            </div>
+          </div>
+
+          <div class="trade-controls">
+            <label class="field">
+              <span>League format</span>
+              <select id="trade-format">
+                <option value="redraft">Redraft</option>
+                <option value="dynasty">Dynasty / keeper</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Trade partner</span>
+              <select id="trade-partner" disabled>
+                <option value="">Record or sync rosters first</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="trade-builder">
+            <label class="field">
+              <span>You give</span>
+              <select id="trade-give" multiple size="7"></select>
+            </label>
+            <div class="trade-arrow">⇄</div>
+            <label class="field">
+              <span>You receive</span>
+              <select id="trade-receive" multiple size="7"></select>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button class="button primary" id="trade-analyze-button">Analyze proposed trade</button>
+            <button class="button ghost" id="trade-balance-button">Balance this trade</button>
+            <button class="button auto-pick" id="trade-suggest-button">Find best realistic trades</button>
+          </div>
+          <div class="notice hidden" id="trade-notice" aria-live="polite"></div>
+
+          <div class="trade-result hidden" id="trade-result">
+            <div class="trade-verdict">
+              <p class="eyebrow">Verdict</p>
+              <h3 id="trade-verdict">—</h3>
+              <p id="trade-reasons"></p>
+            </div>
+            <div class="trade-metrics">
+              <div><small>You give</small><b id="trade-give-value">—</b></div>
+              <div><small>You receive</small><b id="trade-receive-value">—</b></div>
+              <div><small>Your lineup</small><b id="trade-my-impact">—</b></div>
+              <div><small>Partner lineup</small><b id="trade-partner-impact">—</b></div>
+              <div><small>Fairness</small><b id="trade-fairness">—</b></div>
+              <div><small>Realism</small><b id="trade-realism">—</b></div>
+              <div><small>Your risk</small><b id="trade-risk">—</b></div>
+              <div><small>Data confidence</small><b id="trade-confidence">—</b></div>
+            </div>
+            <div class="trade-outlook">
+              <span>Negotiation outlook</span>
+              <b id="trade-outlook">—</b>
+              <div class="fairness-track" aria-hidden="true">
+                <i id="trade-fairness-bar"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="trade-suggestions" id="trade-suggestions"></div>
+          <p class="model-note">
+            Trade values are model estimates, not guarantees or live offers.
+            “Realistic” means the value and projected roster impact are plausible
+            for both teams after cuts and genuinely available replacements.
+            Pareto-fit proposals are not dominated on your gain, partner gain,
+            and fairness among the candidates searched.
+          </p>
         </section>
 
         <footer>

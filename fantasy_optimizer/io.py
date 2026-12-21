@@ -15,7 +15,6 @@ PLAYER_COLUMN_ALIASES = {
     "id": ("id", "player id"),
     "name": ("name", "player name"),
     "position": ("position", "pos"),
-    "salary": ("salary",),
     "team": ("team", "teamabbrev", "team abbrev"),
     "opponent": ("opponent", "opp"),
     "projection": (
@@ -64,7 +63,7 @@ def _resolve_columns(headers: Sequence[str]) -> Dict[str, str]:
             if alias in normalized:
                 resolved[canonical] = normalized[alias]
                 break
-    required = {"id", "name", "position", "salary", "team", "projection"}
+    required = {"id", "name", "position", "team", "projection"}
     missing = sorted(required - set(resolved))
     has_game_info = "game info" in normalized or "game" in normalized
     if "opponent" not in resolved and not has_game_info:
@@ -121,10 +120,7 @@ def load_players(path: Path) -> List[Player]:
                 )
                 if not opponent:
                     raise ValueError("opponent cannot be empty")
-                salary = int(row[columns["salary"]])
                 projection = float(row[columns["projection"]])
-                if salary < 0:
-                    raise ValueError("salary cannot be negative")
                 if not math.isfinite(projection):
                     raise ValueError("projection must be finite")
                 scenarios = {
@@ -141,7 +137,6 @@ def load_players(path: Path) -> List[Player]:
                         player_id=player_id,
                         name=name,
                         positions=_parse_positions(row[columns["position"]]),
-                        salary=salary,
                         team=team,
                         opponent=opponent,
                         projection=projection,
@@ -243,12 +238,10 @@ def write_lineups(path: Path, lineups: Iterable[Lineup]) -> None:
         "id",
         "name",
         "position",
-        "salary",
         "team",
         "opponent",
         "projection",
         "ownership",
-        "lineup_salary",
         "lineup_projection",
         "lineup_covariance",
         "lineup_minimum_scenario",
@@ -268,12 +261,10 @@ def write_lineups(path: Path, lineups: Iterable[Lineup]) -> None:
                         "id": player.player_id,
                         "name": player.name,
                         "position": "/".join(sorted(player.positions)),
-                        "salary": player.salary,
                         "team": player.team,
                         "opponent": player.opponent,
                         "projection": f"{player.projection:.4f}",
                         "ownership": f"{player.ownership:.6f}",
-                        "lineup_salary": lineup.salary,
                         "lineup_projection": f"{lineup.projected_points:.4f}",
                         "lineup_covariance": f"{lineup.covariance:.4f}",
                         "lineup_minimum_scenario": (
@@ -295,7 +286,6 @@ def write_wide_lineups(path: Path, lineups: Sequence[Lineup]) -> None:
     columns = [
         "lineup",
         *slots,
-        "salary",
         "projection",
         "ownership_sum",
         "covariance",
@@ -318,7 +308,6 @@ def write_wide_lineups(path: Path, lineups: Sequence[Lineup]) -> None:
                         )
                         for slot in slots
                     },
-                    "salary": lineup.salary,
                     "projection": f"{lineup.projected_points:.4f}",
                     "ownership_sum": f"{lineup.ownership_sum:.6f}",
                     "covariance": f"{lineup.covariance:.4f}",

@@ -43,7 +43,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--nfl-qb-stack", type=int, default=0)
     parser.add_argument("--nfl-bring-back", type=int, default=0)
     parser.add_argument("--forbid-dst-vs-offense", action="store_true")
-    parser.add_argument("--field-min-salary", type=int, default=0)
     parser.add_argument("--ownership-power", type=float, default=1.0)
     parser.add_argument("--field-stack-rate", type=float, default=0.0)
     parser.add_argument("--field-bring-back-rate", type=float, default=0.0)
@@ -87,7 +86,6 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
             entry_fee=args.entry_fee,
             opponents=args.opponents,
             optimization_config=config,
-            field_min_salary=args.field_min_salary,
             ownership_power=args.ownership_power,
             stack_rate=args.field_stack_rate,
             bring_back_rate=args.field_bring_back_rate,

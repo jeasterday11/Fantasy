@@ -43,7 +43,7 @@ class ProjectionFeedRow:
 class MergeResult:
     players: Tuple[Player, ...]
     matched_count: int
-    missing_salary_ids: Tuple[str, ...]
+    missing_player_ids: Tuple[str, ...]
     extra_feed_ids: Tuple[str, ...]
 
 
@@ -53,8 +53,6 @@ class SlateValidation:
     team_count: int
     scenario_count: int
     ownership_sum: float
-    salary_min: int
-    salary_max: int
     eligible_by_slot: Mapping[str, int]
     feasible: bool
     feasibility_error: str
@@ -161,7 +159,7 @@ def _name_key(name: str, team: str) -> Tuple[str, str]:
 
 
 def merge_projection_feed(
-    salary_players: Sequence[Player],
+    pool_players: Sequence[Player],
     feed_rows: Sequence[ProjectionFeedRow],
     *,
     allow_missing: bool = False,
@@ -184,7 +182,7 @@ def merge_projection_feed(
     used = set()
     merged = []
     missing = []
-    for player in salary_players:
+    for player in pool_players:
         row = by_id.get(player.player_id)
         if row is None:
             row = by_name.get(_name_key(player.name, player.team))
@@ -211,7 +209,7 @@ def merge_projection_feed(
         )
     if missing and not allow_missing:
         raise ValueError(
-            "projection feed is missing salary-pool players: "
+            "projection feed is missing player-pool players: "
             + ", ".join(sorted(missing))
         )
     extra = tuple(
@@ -223,14 +221,15 @@ def merge_projection_feed(
     )
     return MergeResult(
         players=tuple(merged),
-        matched_count=len(salary_players) - len(missing),
-        missing_salary_ids=tuple(sorted(missing)),
+        matched_count=len(pool_players) - len(missing),
+        missing_player_ids=tuple(sorted(missing)),
         extra_feed_ids=extra,
     )
 
 
 def validate_player_pool(
-    players: Sequence[Player], ruleset: Ruleset
+    players: Sequence[Player],
+    ruleset: Ruleset,
 ) -> SlateValidation:
     warnings = []
     eligible_by_slot = {
@@ -258,21 +257,21 @@ def validate_player_pool(
         optimize_lineups(
             players,
             ruleset,
-            config=OptimizationConfig(mode="projection", lineup_count=1),
+            config=OptimizationConfig(
+                mode="projection",
+                lineup_count=1,
+            ),
         )
         feasible = True
     except (OptimizationError, ValueError) as exc:
         feasibility_error = str(exc)
     if not feasible:
-        warnings.append("no legal salary-cap lineup could be generated")
-    salaries = [player.salary for player in players]
+        warnings.append("no legal lineup could be generated")
     return SlateValidation(
         player_count=len(players),
         team_count=len({player.team for player in players}),
         scenario_count=len(scenarios),
         ownership_sum=ownership_sum,
-        salary_min=min(salaries) if salaries else 0,
-        salary_max=max(salaries) if salaries else 0,
         eligible_by_slot=eligible_by_slot,
         feasible=feasible,
         feasibility_error=feasibility_error,
@@ -286,8 +285,6 @@ def write_validation_report(path: Path, validation: SlateValidation) -> None:
         "team_count": validation.team_count,
         "scenario_count": validation.scenario_count,
         "ownership_sum": validation.ownership_sum,
-        "salary_min": validation.salary_min,
-        "salary_max": validation.salary_max,
         "eligible_by_slot": dict(validation.eligible_by_slot),
         "feasible": validation.feasible,
         "feasibility_error": validation.feasibility_error,
@@ -299,15 +296,15 @@ def write_validation_report(path: Path, validation: SlateValidation) -> None:
 
 
 def prepare_player_pool(
-    salary_path: Path,
+    player_pool_path: Path,
     projection_path: Path,
     ruleset: Ruleset,
     *,
     allow_missing: bool = False,
 ) -> Tuple[MergeResult, SlateValidation]:
-    salaries = load_players(salary_path)
+    pool = load_players(player_pool_path)
     feed = load_projection_feed(projection_path)
-    merged = merge_projection_feed(salaries, feed, allow_missing=allow_missing)
+    merged = merge_projection_feed(pool, feed, allow_missing=allow_missing)
     validation = validate_player_pool(merged.players, ruleset)
     return merged, validation
 

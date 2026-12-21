@@ -17,12 +17,12 @@ from fantasy_optimizer.simulation import PayoutBand
 
 def write_historical_players(path: Path):
     path.write_text(
-        "id,name,position,salary,team,opponent,projection,ownership,"
+        "id,name,position,team,opponent,projection,ownership,"
         "scenario_low,scenario_high,actual_points\n"
-        "a,A,X,1,A,B,10,40%,8,12,12\n"
-        "b,B,X,1,B,A,9,30%,7,11,8\n"
-        "c,C,X,1,C,D,8,20%,6,10,9\n"
-        "d,D,X,1,D,C,7,10%,5,9,6\n"
+        "a,A,X,A,B,10,40%,8,12,12\n"
+        "b,B,X,B,A,9,30%,7,11,8\n"
+        "c,C,X,C,D,8,20%,6,10,9\n"
+        "d,D,X,D,C,7,10%,5,9,6\n"
     )
 
 
@@ -58,7 +58,6 @@ def test_backtest_reports_projection_error_oracle_regret_and_roi(tmp_path):
             Slot("S1", frozenset({"X"})),
             Slot("S2", frozenset({"X"})),
         ),
-        salary_cap=100,
         min_teams=1,
     )
     result = run_backtest(

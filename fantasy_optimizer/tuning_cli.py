@@ -57,7 +57,6 @@ def build_parser() -> argparse.ArgumentParser:
         default="roi",
     )
     parser.add_argument("--risk-aversion", type=float, default=1.0)
-    parser.add_argument("--field-min-salary", type=int, default=0)
     parser.add_argument("--ownership-power", type=float, default=1.0)
     parser.add_argument("--field-stack-rate", type=float, default=0.0)
     parser.add_argument("--field-bring-back-rate", type=float, default=0.0)
@@ -124,7 +123,6 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
             holdout_slates=args.holdout_slates,
             selection_metric=args.selection_metric,
             risk_aversion=args.risk_aversion,
-            field_min_salary=args.field_min_salary,
             ownership_power=args.ownership_power,
             stack_rate=args.field_stack_rate,
             bring_back_rate=args.field_bring_back_rate,

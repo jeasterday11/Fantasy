@@ -179,7 +179,6 @@ def sample_field_lineups(
     count: int,
     *,
     seed: int = 0,
-    min_salary: int = 0,
     ownership_power: float = 1.0,
     stack_rate: float = 0.0,
     bring_back_rate: float = 0.0,
@@ -189,8 +188,6 @@ def sample_field_lineups(
     """Sample legal field entries using ownership-weighted slot selection."""
     if count < 1:
         raise ValueError("field lineup count must be at least 1")
-    if not 0 <= min_salary <= ruleset.salary_cap:
-        raise ValueError("minimum salary must be between 0 and the salary cap")
     if ownership_power < 0:
         raise ValueError("ownership_power cannot be negative")
     for name, rate in (("stack_rate", stack_rate), ("bring_back_rate", bring_back_rate)):
@@ -225,14 +222,12 @@ def sample_field_lineups(
         for _attempt in range(attempts_per_lineup):
             chosen = set()
             assigned: Dict[int, int] = {}
-            salary = 0
             failed = False
             for slot_index in slot_order:
                 candidates = [
                     player_index
                     for player_index in eligible_by_slot[slot_index]
                     if player_index not in chosen
-                    and salary + players[player_index].salary <= ruleset.salary_cap
                 ]
                 if not candidates:
                     failed = True
@@ -242,8 +237,7 @@ def sample_field_lineups(
                 )
                 chosen.add(player_index)
                 assigned[slot_index] = player_index
-                salary += players[player_index].salary
-            if failed or salary < min_salary:
+            if failed:
                 continue
             selected_players = [players[index] for index in chosen]
             if len({player.team for player in selected_players}) < ruleset.min_teams:
@@ -261,7 +255,6 @@ def sample_field_lineups(
             scenarios = scenario_names(players)
             lineup = Lineup(
                 assignments=assignments,
-                salary=salary,
                 projected_points=sum(player.projection for player in selected_players),
                 ownership_sum=sum(player.ownership for player in selected_players),
                 covariance=0.0,
@@ -287,7 +280,7 @@ def sample_field_lineups(
         else:
             raise RuntimeError(
                 f"could not sample field lineup {lineup_number}; loosen the "
-                "salary or stacking policy"
+                "stacking or eligibility policy"
             )
     return field
 

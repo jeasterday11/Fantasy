@@ -15,12 +15,12 @@ from fantasy_optimizer.tuning import (
 
 def write_slate(path: Path, actuals):
     path.write_text(
-        "id,name,position,salary,team,opponent,projection,ownership,"
+        "id,name,position,team,opponent,projection,ownership,"
         "scenario_low,scenario_high,actual_points\n"
-        f"a,A,X,1,A,B,10,60%,8,12,{actuals[0]}\n"
-        f"b,B,X,1,B,A,9,40%,7,11,{actuals[1]}\n"
-        f"c,C,X,1,C,D,8,20%,6,10,{actuals[2]}\n"
-        f"d,D,X,1,D,C,7,10%,5,9,{actuals[3]}\n"
+        f"a,A,X,A,B,10,60%,8,12,{actuals[0]}\n"
+        f"b,B,X,B,A,9,40%,7,11,{actuals[1]}\n"
+        f"c,C,X,C,D,8,20%,6,10,{actuals[2]}\n"
+        f"d,D,X,D,C,7,10%,5,9,{actuals[3]}\n"
     )
 
 
@@ -53,7 +53,6 @@ def test_walk_forward_tuning_uses_past_folds_and_writes_outputs(tmp_path):
             Slot("S1", frozenset({"X"})),
             Slot("S2", frozenset({"X"})),
         ),
-        salary_cap=100,
         min_teams=1,
     )
     candidates = build_candidate_grid(

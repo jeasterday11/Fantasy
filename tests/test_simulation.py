@@ -23,7 +23,6 @@ def scenario_player(player_id, low, high):
         player_id=player_id,
         name=player_id,
         positions=frozenset({"X"}),
-        salary=1,
         team=player_id,
         opponent="OPP",
         projection=(low + high) / 2,
@@ -101,7 +100,6 @@ def test_field_sampler_is_legal_stacked_and_reproducible():
     ]
     for lineup in first:
         assert len(lineup.player_ids) == 9
-        assert lineup.salary <= 50_000
         quarterback = next(
             player for player in lineup.players if "QB" in player.positions
         )

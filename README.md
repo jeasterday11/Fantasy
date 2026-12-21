@@ -15,14 +15,105 @@ fantasy-gui
 ```
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765) if the browser does not
-open automatically. The interface covers salary/projection merging, slate
-validation, lineup generation and preview, audit/wide downloads, DraftKings
-entry-template export, and structured late swap.
+open automatically. The interface covers player/projection merging, roster
+validation, lineup generation and preview, audit/wide downloads, entry-template
+export, and structured late swap. The normal dashboard workflow is
+projection-driven: player pools contain identity, eligibility, matchup, and
+projection data, while lineup cards focus on expected points and risk.
+
+The **Draft room** adds an NFL season-long assistant. Choose standard,
+half-PPR, or PPR scoring; snake or linear order; league size; your draft slot;
+and the current overall pick. It then:
+
+- refreshes active player, team, depth-chart, and injury metadata from Sleeper;
+- blends the three most recent completed nflverse statistical seasons into
+  scoring-specific projections;
+- ranks players by value over a league-size-adjusted replacement player;
+- estimates whether each player survives to the next turn using pick distance,
+  positional demand, and the recorded rosters of teams drafting in between;
+- prices the projected cost of waiting through tier cliffs and ranks each pick
+  by marginal roster value rather than raw points alone;
+- tracks players taken and players on your roster;
+- auto-picks the best roster-aware option for the team on the clock and can
+  simulate opponent selections until your next pick;
+- renders a round-by-round snake/linear pick grid with your column and the
+  active pick highlighted, plus a roster inspector for every league slot;
+- recalculates recommendations using roster needs and whether a player is
+  likely to survive until your next turn.
+
+The downloaded source data is cached locally for 24 hours. **Force data
+refresh** bypasses that cache. The rankings are transparent model estimates,
+not sportsbook odds, guaranteed outcomes, or a claim to be consensus ADP.
+
+## Connected leagues
+
+The localhost dashboard can import read-only NFL league settings and switch
+between multiple connected profiles. Selecting a league updates Draft Room
+scoring, league size, draft type, draft slot when available, and starter
+position targets. When a provider publishes draft results, load the current
+player board and click **Sync league draft** to mark drafted players, rebuild
+your roster, restore pick ownership, and advance to the next overall pick.
+
+- **Sleeper:** enter a username and latest season. Sleeper's documented API is
+  read-only and requires no password or API token. The connector also checks
+  the prior season, keeps unrenewed leagues, and removes renewed duplicates.
+- **ESPN Fantasy:** enter every league ID, separated by commas, and the latest
+  season. Public leagues may load directly. Private leagues require the
+  `espn_s2` and `SWID` browser-session cookies because ESPN does not publish a
+  supported Fantasy API. Each ID falls back to the prior season when it has
+  not been renewed. An optional team ID helps identify draft position.
+- **Yahoo Fantasy Sports:** enter an OAuth bearer token issued to an approved
+  Yahoo Fantasy Sports API application and the latest season. Yahoo passwords
+  are not accepted. Current and prior leagues are enumerated through the user
+  account, with renewed predecessors removed.
+
+Secrets are used only in the individual localhost request. They are cleared
+from the form after the request and are not written to disk, browser storage,
+or returned in the normalized league profile. All provider integrations are
+read-only; the application cannot change a league, roster, or draft.
+
+Sleeper picks come from its documented draft endpoint. Yahoo draft results are
+imported through OAuth. ESPN draft details are best-effort and may not refresh
+until ESPN publishes completed draft data.
+
+## Trade analyzer
+
+After recording or syncing league rosters, the dashboard can analyze a manual
+proposal or search every populated opponent roster for plausible trades. The
+model combines:
+
+- scoring-specific projections and value over replacement;
+- starting-lineup and FLEX/SUPER FLEX impact under imported roster settings;
+- positional scarcity, tiers, injuries, and league size;
+- redraft value or position-specific dynasty age curves;
+- a consolidation premium that discounts secondary pieces in uneven bundles;
+- roster-size normalization that models the player cut or genuinely unrostered
+  waiver replacement created by uneven deals;
+- injury/role-risk changes, data confidence, and Pareto-efficient proposals.
+
+The verdict is from your perspective: an **underpay** means you are giving less
+model value than you receive; an **overpay** means the opposite. Suggestions
+must pass both value-balance and partner-roster-impact filters before they are
+shown. The fairness meter measures raw value balance, while the negotiation
+outlook combines that balance with projected impact on both rosters. **Balance
+this trade** searches small additions and removals, then ranks the least
+disruptive counteroffers that materially close the value gap. These are
+decision-support estimates, not guarantees that another manager will accept
+an offer.
 
 The server binds to localhost by default. Uploaded CSV content is processed in
 memory and temporary directories, is never submitted automatically, and is
 discarded when requests finish. Press `Ctrl-C` in the launching terminal to
 stop it.
+
+Run the complete local verification from the project directory:
+
+```bash
+./scripts/test-local.sh
+```
+
+For click-by-click dashboard fixtures and expected results, see
+[`DASHBOARD_TEST.md`](DASHBOARD_TEST.md).
 
 The goal is not merely to maximize projected fantasy points. The system is
 intended to model joint player outcomes, contest fields, payout structures, and
@@ -114,7 +205,6 @@ python3 -m fantasy_optimizer.simulation_cli \
   --sport nfl \
   --entry-fee 5 \
   --opponents 1000 \
-  --field-min-salary 47000 \
   --stack-rate 0.75 \
   --bring-back-rate 0.40 \
   --metrics-output simulation-metrics.csv
@@ -153,7 +243,6 @@ python3 -m fantasy_optimizer.backtest_cli \
   --mode projection \
   --max-overlap 7 \
   --nfl-qb-stack 1 \
-  --field-min-salary 45000 \
   --field-stack-rate 0.75 \
   --field-bring-back-rate 0.40 \
   --report-output backtest-slates.csv \
@@ -212,7 +301,7 @@ python3 -m fantasy_optimizer.projection_cli \
   --history-manifest examples/backtest_manifest.csv \
   --slate examples/nfl_players.csv \
   --target-date 2026-01-25 \
-  --features salary,ownership \
+  --features projection,ownership \
   --ridge-alpha 10 \
   --scenarios 250 \
   --seed 42 \
@@ -277,22 +366,22 @@ python3 -m pip install -e ".[dev]"
 python3 -m pytest
 ```
 
-Merge your downloaded salary CSV with a projection feed. The feed needs an
+Merge your downloaded player-pool CSV with a projection feed. The feed needs an
 `id` (preferred) or `name`/`team`, plus a recognized projection column such as
 `projection`, `projected points`, `fpts`, or `median`. Ownership and
 `scenario_*` columns are optional:
 
 ```bash
 fantasy-prepare \
-  --salaries ~/Downloads/DKSalaries.csv \
+  --players /path/to/player-pool.csv \
   --projections /path/to/my-projections.csv \
   --sport nfl \
   --output my-slate.csv \
   --report-output my-slate-validation.json
 ```
 
-The command fails closed when salary-pool players lack projections. Use
-`--allow-missing` only if falling back to the salary export's FPPG is
+The command fails closed when player-pool entries lack projections. Use
+`--allow-missing` only when falling back to the player-pool projection is
 intentional. It also runs the actual solver to prove at least one legal lineup
 exists.
 
@@ -330,14 +419,14 @@ change.
 Required columns:
 
 ```text
-id,name,position,salary,team,opponent,projection
+id,name,position,team,opponent,projection
 ```
 
 Optional columns are `ownership` and any number of consistently populated
 `scenario_*` columns. Position eligibility can use `/`, comma, pipe, or
 semicolon separators. Ownership accepts either `0.125` or `12.5%`.
-The standard DraftKings salary-export headers are also accepted; when no custom
-projection column exists, `AvgPointsPerGame` is used as a fallback baseline.
+Common platform-export headers are also accepted; when no custom projection
+column exists, `AvgPointsPerGame` is used as a fallback baseline.
 
 Covariance accepts a sparse long-form CSV:
 
@@ -352,7 +441,7 @@ default unspecified pairs and variances to zero.
 ## What works
 
 - Slot-aware NFL, NBA, and MLB Classic roster construction.
-- Salary cap, player uniqueness, and minimum-team constraints.
+- Player uniqueness and minimum-team constraints.
 - Multi-position NBA/MLB eligibility.
 - Projection maximization.
 - Exact covariance and ownership-adjusted tournament objectives.
@@ -368,7 +457,7 @@ default unspecified pairs and variances to zero.
 - Walk-forward hyperparameter selection with out-of-sample leaderboards.
 - Cutoff-safe residual projection calibration and joint scenario generation.
 - Auditable live updates and exact-slot late-swap optimization.
-- Salary/projection feed merging, feasibility validation, and template-based
+- Player/projection feed merging, feasibility validation, and template-based
   DraftKings export.
 
 Multi-lineup exposure portfolios are solved as one MILP. The default 30-second
@@ -390,12 +479,12 @@ changes several implementation choices:
 | Machine learning | Establish projection, simulation, and optimization baselines before trying reinforcement learning. RL remains an experiment only if it wins a time-split ablation. |
 | Cloud compute | Make Kaggle/Colab optional accelerators rather than architectural dependencies or promised quotas. Most solving and baseline modeling should run on the M4. |
 | News | Use timestamped structured events and deterministic validation first. MLX is an optional local extraction/classification backend, not the news source or probability model. |
-| Rules | Version rules by platform, game style, and effective date. The platform salary export is authoritative for each slate. |
+| Rules | Version rules by platform, game style, and effective date. The platform player pool and contest rules are authoritative for each slate. |
 
 ## System flow
 
 ```text
-salary export + historical results + contest data + timestamped news
+player pool + historical results + contest data + timestamped news
                               |
                     validated data contracts
                               |

@@ -148,8 +148,7 @@ def run(argv: Optional[Sequence[str]] = None) -> int:
             for assignment in lineup.assignments
         )
         print(
-            f"Lineup {index}: salary=${lineup.salary:,}, "
-            f"projection={lineup.projected_points:.2f}, "
+            f"Lineup {index}: projection={lineup.projected_points:.2f}, "
             f"covariance={lineup.covariance:.2f}{scenario}"
         )
         print(f"  {names}")

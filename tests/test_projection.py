@@ -28,7 +28,6 @@ def make_player(player_id, position, projection=10, team="A", opponent="B"):
         player_id=player_id,
         name=player_id,
         positions=frozenset({position}),
-        salary=5_000,
         team=team,
         opponent=opponent,
         projection=projection,
@@ -46,12 +45,12 @@ def test_ridge_residual_model_corrects_systematic_projection_bias():
                 slate_date=date(2026, 1, index + 1),
                 player=player,
                 actual_points=player.projection + 2,
-                features={"salary": 5_000},
+                features={"projection": player.projection},
             )
         )
     model = fit_projection_model(observations, ridge_alpha=1)
     current = [make_player("current", "X", projection=11)]
-    prediction = predict_means(model, current, [{"salary": 5_000}])
+    prediction = predict_means(model, current, [{"projection": 11}])
     assert prediction[0] == pytest.approx(13, abs=0.05)
 
 
@@ -68,7 +67,7 @@ def test_learned_same_team_covariance_is_positive_and_psd():
                     slate_date=date(2026, 1, index + 1),
                     player=player,
                     actual_points=player.projection + residual,
-                    features={"salary": 5_000},
+                    features={"projection": player.projection},
                 )
             )
     model = fit_projection_model(
@@ -94,16 +93,16 @@ def test_scenario_generation_is_reproducible_and_optimizer_loadable(tmp_path):
             slate_date=date(2026, 1, index + 1),
             player=make_player(f"h{index}", "X"),
             actual_points=10 + (-1) ** index,
-            features={"salary": 5_000},
+            features={"projection": 10},
         )
         for index in range(8)
     ]
     model = fit_projection_model(observations)
     first = generate_scenarios(
-        model, [player], [{"salary": 5_000}], scenario_count=20, seed=9
+        model, [player], [{"projection": 10}], scenario_count=20, seed=9
     )
     second = generate_scenarios(
-        model, [player], [{"salary": 5_000}], scenario_count=20, seed=9
+        model, [player], [{"projection": 10}], scenario_count=20, seed=9
     )
     assert np.array_equal(first.scenarios, second.scenarios)
 
@@ -131,7 +130,7 @@ def test_history_loader_enforces_strict_target_cutoff():
         ),
     ]
     observations = load_projection_history(
-        manifest, date(2026, 1, 15), ("salary",)
+        manifest, date(2026, 1, 15), ("projection",)
     )
     assert len(observations) == 44
     assert {observation.slate_id for observation in observations} == {"s1", "s2"}

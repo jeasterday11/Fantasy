@@ -3,7 +3,7 @@ NBA RULESET PLANNING NOTE
 
 SCOPE
 - Initial target example: DraftKings NBA Classic.
-- Verify every slate against its salary export and current contest rules.
+- Verify every slate against its player pool and current contest rules.
 
 TYPICAL CLASSIC SLOTS
 - PG
@@ -14,7 +14,6 @@ TYPICAL CLASSIC SLOTS
 - G (PG/SG eligible)
 - F (SF/PF eligible)
 - UTIL (any player)
-- Salary cap: 50,000
 
 The previous 2-PG/2-SG/2-SF/2-PF/1-C layout was not DraftKings Classic.
 Slot assignment must support multi-position eligibility explicitly.

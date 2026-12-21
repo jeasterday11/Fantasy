@@ -7,11 +7,20 @@ import tempfile
 import threading
 import webbrowser
 from dataclasses import asdict
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Sequence
 
+from .draft import (
+    DraftBoard,
+    advice_to_dict,
+    board_to_dict,
+    build_draft_board,
+    fetch_current_draft_data,
+    recommend_draft_picks,
+)
 from .io import (
     covariance_from_scenarios,
     load_covariance,
@@ -27,6 +36,12 @@ from .live import (
     write_adjusted_players,
     write_live_audit,
 )
+from .league_sync import (
+    connect_espn,
+    connect_sleeper,
+    connect_yahoo,
+    profile_to_dict,
+)
 from .models import OptimizationConfig
 from .optimizer import OptimizationError, optimize_lineups
 from .rules import get_ruleset
@@ -35,10 +50,18 @@ from .slate import (
     write_draftkings_upload,
     write_prepared_players,
 )
+from .trade import (
+    analysis_to_dict,
+    analyze_trade,
+    balance_trade,
+    suggest_trades,
+)
 
 
 STATIC_DIR = Path(__file__).with_name("static")
 MAX_REQUEST_BYTES = 50 * 1024 * 1024
+_DRAFT_BOARDS: Dict[tuple, DraftBoard] = {}
+_DRAFT_LOCK = threading.RLock()
 
 
 def _required_text(payload: Mapping, key: str) -> str:
@@ -103,13 +126,16 @@ def prepare_request(payload: Mapping) -> Dict:
     sport = str(payload.get("sport", "nfl"))
     with tempfile.TemporaryDirectory(prefix="fantasy-gui-") as directory:
         root = Path(directory)
-        salaries = root / "salaries.csv"
+        player_pool = root / "player-pool.csv"
         projections = root / "projections.csv"
         output = root / "prepared.csv"
-        _write_text(salaries, _required_text(payload, "salaries_csv"))
+        pool_text = payload.get("player_pool_csv")
+        if not isinstance(pool_text, str) or not pool_text.strip():
+            raise ValueError("player_pool_csv is required")
+        _write_text(player_pool, pool_text)
         _write_text(projections, _required_text(payload, "projections_csv"))
         merged, validation = prepare_player_pool(
-            salaries,
+            player_pool,
             projections,
             get_ruleset(sport),
             allow_missing=_boolean(payload, "allow_missing"),
@@ -120,7 +146,7 @@ def prepare_request(payload: Mapping) -> Dict:
             "merge": {
                 "matched_count": merged.matched_count,
                 "player_count": len(merged.players),
-                "missing_salary_ids": list(merged.missing_salary_ids),
+                "missing_player_ids": list(merged.missing_player_ids),
                 "extra_feed_ids": list(merged.extra_feed_ids),
             },
             "validation": {
@@ -148,7 +174,6 @@ def _covariance_for_request(payload: Mapping, players, root: Path):
 def _lineup_payload(lineup, lineup_number: int) -> Dict:
     return {
         "lineup": lineup_number,
-        "salary": lineup.salary,
         "projection": lineup.projected_points,
         "ownership": lineup.ownership_sum,
         "covariance": lineup.covariance,
@@ -160,7 +185,6 @@ def _lineup_payload(lineup, lineup_number: int) -> Dict:
                 "id": assignment.player.player_id,
                 "name": assignment.player.name,
                 "team": assignment.player.team,
-                "salary": assignment.player.salary,
                 "projection": assignment.player.projection,
             }
             for assignment in lineup.assignments
@@ -177,8 +201,8 @@ def optimize_request(payload: Mapping) -> Dict:
         audit_path = root / "lineups.csv"
         wide_path = root / "lineups-wide.csv"
         _write_text(players_path, _required_text(payload, "players_csv"))
-        players = load_players(players_path)
         config = _config_from_payload(payload, lineup_count=lineup_count)
+        players = load_players(players_path)
         covariance = _covariance_for_request(payload, players, root)
         lineups = optimize_lineups(
             players,
@@ -235,11 +259,11 @@ def late_swap_request(payload: Mapping) -> Dict:
         _write_text(players_path, _required_text(payload, "players_csv"))
         _write_text(lineups_path, _required_text(payload, "lineups_csv"))
         _write_text(updates_path, _required_text(payload, "updates_csv"))
-        players = load_players(players_path)
-        live_slate = apply_player_updates(
-            players, load_player_updates(updates_path)
-        )
         config = _config_from_payload(payload, lineup_count=1)
+        live_slate = apply_player_updates(
+            load_players(players_path),
+            load_player_updates(updates_path),
+        )
         covariance = _covariance_for_request(payload, live_slate.players, root)
         result = late_swap_lineups(
             live_slate,
@@ -264,11 +288,208 @@ def late_swap_request(payload: Mapping) -> Dict:
         }
 
 
+def _draft_settings(payload: Mapping) -> tuple:
+    scoring = str(payload.get("scoring", "half_ppr"))
+    league_size = _integer(payload, "league_size", 12)
+    return scoring, league_size
+
+
+def draft_refresh_request(payload: Mapping) -> Dict:
+    scoring, league_size = _draft_settings(payload)
+    sleeper, stats, as_of = fetch_current_draft_data(
+        force=_boolean(payload, "force_refresh")
+    )
+    board = build_draft_board(
+        sleeper,
+        stats,
+        scoring=scoring,
+        league_size=league_size,
+        as_of=as_of,
+    )
+    with _DRAFT_LOCK:
+        _DRAFT_BOARDS[(scoring, league_size)] = board
+    return board_to_dict(board)
+
+
+def _draft_ids(payload: Mapping, key: str) -> Sequence[str]:
+    values = payload.get(key, [])
+    if not isinstance(values, list):
+        raise ValueError(f"{key} must be a list")
+    return [str(value) for value in values]
+
+
+def draft_recommend_request(payload: Mapping) -> Dict:
+    scoring, league_size = _draft_settings(payload)
+    with _DRAFT_LOCK:
+        board = _DRAFT_BOARDS.get((scoring, league_size))
+    if board is None:
+        draft_refresh_request(payload)
+        with _DRAFT_LOCK:
+            board = _DRAFT_BOARDS[(scoring, league_size)]
+    advice = recommend_draft_picks(
+        board,
+        draft_type=str(payload.get("draft_type", "snake")),
+        draft_slot=_integer(payload, "draft_slot", 1),
+        current_pick=_integer(payload, "current_pick", 1),
+        drafted_player_ids=_draft_ids(payload, "drafted_player_ids"),
+        my_player_ids=_draft_ids(payload, "my_player_ids"),
+        recommendation_count=_integer(payload, "recommendation_count", 10),
+        starter_targets=_draft_roster_targets(payload),
+        league_rosters=_draft_league_rosters(payload),
+    )
+    return advice_to_dict(advice)
+
+
+def _draft_roster_targets(payload: Mapping) -> Optional[Mapping[str, int]]:
+    values = payload.get("roster_targets")
+    if values in (None, {}):
+        return None
+    if not isinstance(values, dict):
+        raise ValueError("roster_targets must be an object")
+    allowed = {"QB", "RB", "WR", "TE", "K", "DEF", "FLEX", "SUPER_FLEX"}
+    targets = {}
+    for raw_position, raw_count in values.items():
+        position = str(raw_position).upper()
+        if position not in allowed:
+            continue
+        count = int(raw_count)
+        if count < 0 or count > 20:
+            raise ValueError("roster target counts must be between 0 and 20")
+        targets[position] = count
+    return targets or None
+
+
+def _draft_league_rosters(
+    payload: Mapping,
+) -> Mapping[str, Sequence[str]]:
+    values = payload.get("league_rosters", {})
+    if values in (None, {}):
+        return {}
+    if not isinstance(values, dict):
+        raise ValueError("league_rosters must be an object")
+    rosters = {}
+    for slot, player_ids in values.items():
+        if not isinstance(player_ids, list):
+            raise ValueError("each league roster must be a list")
+        rosters[str(slot)] = [str(player_id) for player_id in player_ids]
+    return rosters
+
+
+def league_connect_request(payload: Mapping) -> Dict:
+    provider = str(payload.get("provider", "")).strip().lower()
+    season = _integer(payload, "season", datetime.now().year)
+    if season < 2000 or season > datetime.now().year + 1:
+        raise ValueError("season is outside the supported range")
+    if provider == "sleeper":
+        profiles = connect_sleeper(
+            _required_text(payload, "username"),
+            season,
+        )
+    elif provider == "espn":
+        team_id = payload.get("team_id")
+        profiles = connect_espn(
+            _required_text(payload, "league_id"),
+            season,
+            espn_s2=str(payload.get("espn_s2", "")),
+            swid=str(payload.get("swid", "")),
+            team_id=None if team_id in (None, "") else int(team_id),
+        )
+    elif provider == "yahoo":
+        profiles = connect_yahoo(
+            _required_text(payload, "access_token"),
+            season,
+        )
+    else:
+        raise ValueError("provider must be sleeper, espn, or yahoo")
+    if not profiles:
+        raise ValueError(f"No {provider.title()} NFL leagues were found")
+    return {
+        "provider": provider,
+        "leagues": [profile_to_dict(profile) for profile in profiles],
+        "credentials_stored": False,
+    }
+
+
+def _trade_board(payload: Mapping) -> DraftBoard:
+    scoring, league_size = _draft_settings(payload)
+    with _DRAFT_LOCK:
+        board = _DRAFT_BOARDS.get((scoring, league_size))
+    if board is None:
+        raise ValueError("Load today’s draft board before analyzing trades")
+    return board
+
+
+def trade_analyze_request(payload: Mapping) -> Dict:
+    board = _trade_board(payload)
+    analysis = analyze_trade(
+        board,
+        give_player_ids=_draft_ids(payload, "give_player_ids"),
+        receive_player_ids=_draft_ids(payload, "receive_player_ids"),
+        my_roster_ids=_draft_ids(payload, "my_roster_ids"),
+        partner_roster_ids=_draft_ids(payload, "partner_roster_ids"),
+        unavailable_player_ids=_draft_ids(
+            payload,
+            "unavailable_player_ids",
+        ),
+        roster_targets=_draft_roster_targets(payload),
+        league_format=str(payload.get("league_format", "redraft")),
+    )
+    return analysis_to_dict(analysis)
+
+
+def trade_suggest_request(payload: Mapping) -> Dict:
+    board = _trade_board(payload)
+    raw_rosters = payload.get("opponent_rosters", {})
+    if not isinstance(raw_rosters, dict):
+        raise ValueError("opponent_rosters must be an object")
+    opponent_rosters = {}
+    for slot, player_ids in raw_rosters.items():
+        if not isinstance(player_ids, list):
+            raise ValueError("each opponent roster must be a list")
+        opponent_rosters[str(slot)] = [
+            str(player_id) for player_id in player_ids
+        ]
+    suggestions = suggest_trades(
+        board,
+        my_roster_ids=_draft_ids(payload, "my_roster_ids"),
+        opponent_rosters=opponent_rosters,
+        roster_targets=_draft_roster_targets(payload),
+        league_format=str(payload.get("league_format", "redraft")),
+        limit=_integer(payload, "limit", 10),
+    )
+    return {"suggestions": suggestions}
+
+
+def trade_balance_request(payload: Mapping) -> Dict:
+    board = _trade_board(payload)
+    counters = balance_trade(
+        board,
+        give_player_ids=_draft_ids(payload, "give_player_ids"),
+        receive_player_ids=_draft_ids(payload, "receive_player_ids"),
+        my_roster_ids=_draft_ids(payload, "my_roster_ids"),
+        partner_roster_ids=_draft_ids(payload, "partner_roster_ids"),
+        unavailable_player_ids=_draft_ids(
+            payload,
+            "unavailable_player_ids",
+        ),
+        roster_targets=_draft_roster_targets(payload),
+        league_format=str(payload.get("league_format", "redraft")),
+        limit=_integer(payload, "limit", 5),
+    )
+    return {"counteroffers": counters}
+
+
 API_ROUTES: Dict[str, Callable[[Mapping], Dict]] = {
     "/api/prepare": prepare_request,
     "/api/optimize": optimize_request,
     "/api/export": export_request,
     "/api/late-swap": late_swap_request,
+    "/api/draft/refresh": draft_refresh_request,
+    "/api/draft/recommend": draft_recommend_request,
+    "/api/leagues/connect": league_connect_request,
+    "/api/trade/analyze": trade_analyze_request,
+    "/api/trade/balance": trade_balance_request,
+    "/api/trade/suggest": trade_suggest_request,
 }
 
 
